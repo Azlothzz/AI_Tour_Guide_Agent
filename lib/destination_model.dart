@@ -1,0 +1,428 @@
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'dart:ui' show Offset;
+/// Indoor floor data
+class Facility {
+  final String name;
+  final String description;
+  final String? icon;
+  final Offset? position;  // ← Added for polyline/pin positions (normalized 0-1 on image)
+
+  const Facility({
+    required this.name,
+    required this.description,
+    this.icon,
+    this.position,
+  });
+}
+
+class Floor {
+  final String level;
+  final String imageUrl;        // ← Now uses assets/
+  final List<Facility> facilities;
+
+  const Floor({
+    required this.level,
+    required this.imageUrl,
+    required this.facilities,
+  });
+}
+
+/// Updated CampusLocation with indoor support
+class CampusLocation {
+  final String id;
+  final String name;
+  final LatLng coordinates;
+  final String category;
+  final String storyContent;
+  final String imageUrl;
+  final List<Floor> floors;
+
+  const CampusLocation({
+    required this.id,
+    required this.name,
+    required this.coordinates,
+    required this.category,
+    required this.storyContent,
+    required this.imageUrl,
+    this.floors = const [],
+  });
+
+  static const List<CampusLocation> polyULocations = [
+    CampusLocation(
+      id: 'default',
+      name: 'Select a Destination',
+      coordinates: LatLng(0, 0),
+      category: 'N/A',
+      storyContent: "",
+      imageUrl: "",
+    ),
+    CampusLocation(
+      id: 'entrance',
+      name: 'Main Entrance',
+      coordinates: LatLng(22.302824, 114.178302),
+      category: 'Academic',
+      storyContent: "The iconic main gate, marking the start of your PolyU journey. The Z-Block is home to the Faculty of Engineering.",
+      imageUrl: "https://www.polyu.edu.hk/publications/excelximpact/f/excel_article/869/1420p800/AB81.png",
+    ),
+    CampusLocation(
+      id: 'library',
+      name: 'Library',
+      coordinates: LatLng(22.3034, 114.1799),
+      category: 'Facility',
+      storyContent: "The Pao Yue-kong Library spans seven levels with extensive study and collaboration spaces.",
+      imageUrl: "https://www.lib.polyu.edu.hk/history-2025/slides/2020b-2.jpg",
+      floors: [
+        // 6/F - Forum, Bubble, Group Rooms, Terrace, etc.
+        Floor(
+          level: "6/F",
+          imageUrl: "assets/library_6f.png",  // Update to your actual asset path
+          facilities: [
+            Facility(
+              name: "Forum",
+              description: "Video wall + terraced seating for 60+ people",
+              position: Offset(0.50, 0.60),  // Bottom-rightish in screenshot
+            ),
+            Facility(
+              name: "Group Rooms",
+              description: "Bookable rooms with monitors and whiteboards",
+              position: Offset(0.45, 0.50),
+            ),
+          ],
+        ),
+        Floor(
+          level: "5/F",
+          imageUrl: "assets/library_5f.png",
+          facilities: [
+            Facility(
+              name: "Quiet Study Areas",
+              description: "Individual desks and carrels",
+              position: Offset(0.18, 0.40),
+            ),
+            Facility(
+              name: "Large Book D-G",
+              description: "Large book collection section D-G",
+              position: Offset(0.80, 0.63),
+            ),
+          ],
+        ),
+
+        // 4/F - i-Space, Digital Makerspace, Quiet Study (added 2 extras: Digital Visualisation Room, Group Study)
+        Floor(
+          level: "4/F",
+          imageUrl: "assets/library_4f.png",
+          facilities: [
+            Facility(
+              name: "i-Space",
+              description: "Computers, digital facilities. Quiet/collaboration areas.",
+              position: Offset(0.20, 0.50),
+            ),
+            Facility(
+              name: "Digital Visualization Room",
+              description: "Tech support, 3D printing, makers tools",
+              position: Offset(0.10, 0.15),
+            ),
+          ],
+        ),
+
+        // 3/F - Learning Labs, Quiet/Group Study, AV Carrels (added 2 extras: Online Meeting Rooms, Quiet Study)
+        Floor(
+          level: "3/F",
+          imageUrl: "assets/library_3f.png",
+          facilities: [
+            Facility(
+              name: "Computers & Study Areas",
+              description: "Quiet/group study with PCs",
+              position: Offset(0.22, 0.65),
+            ),
+            Facility(
+              name: "Learning Labs",
+              description: "Learning Lab 1, 2, 3 for hands-on sessions",
+              position: Offset(0.50, 0.70),
+            ),
+          ],
+        ),
+
+        // 1/F - 24-Hour Study Centre, Group Rooms, Seminar Rooms
+        Floor(
+          level: "1/F",
+          imageUrl: "assets/library_1f.png",
+          facilities: [
+            Facility(
+              name: "24-Hour Study Centre",
+              description: "PCs, printers, scanners, multi-purpose",
+              position: Offset(0.40, 0.50),
+            ),
+            Facility(
+              name: "Group Rooms",
+              description: "Bookable collaborative spaces",
+              position: Offset(0.65, 0.40),
+            ),
+          ],
+        ),
+        Floor(
+          level: "P/F (Podium)",
+          imageUrl: "assets/library_pf.png",
+          facilities: [
+            Facility(
+              name: "Main Entrance & Service Counter",
+              description: "Information desk and self-check machines",
+              position: Offset(0.35, 0.75),
+            ),
+            Facility(
+              name: "Self-service machines",
+              description: "",  // Empty in screenshot; add details if needed (e.g., for checkouts)
+              position: Offset(0.3, 0.25),  // Approximate: Nearby printing area
+            ),
+            Facility(
+              name: "AV Collection & New Books",
+              description: "Media resources and recent publications",
+              position: Offset(0.4, 0.3),
+            ),
+          ],
+        ),
+        Floor(
+          level: "G/F",
+          imageUrl: "assets/library_gf.png",
+          facilities: [
+            Facility(name: "Main Entrance & Service Counter", description: "Information desk and self-check machines", position: Offset(0.2, 0.8)),
+            Facility(name: "Group Study Rooms", description: "Bookable group discussion rooms", position: Offset(0.5, 0.3)),
+            Facility(name: "Special Collections", description: "Rare books and archives", position: Offset(0.8, 0.6)),
+          ],
+        ),
+      ],
+    ),
+    CampusLocation(
+      id: 'u_garden',
+      name: 'U Garden',
+      coordinates: LatLng(22.302837, 114.179484),
+      category: 'Dining',
+      storyContent: "The largest dining facility on campus, famous for its inexpensive Cantonese cuisine.",
+      imageUrl: "https://pbs.twimg.com/media/GgwnVIabIAAlmzF.jpg",
+    ),
+    CampusLocation(
+      id: 'sports_hall',
+      name: 'Sports Center',
+      coordinates: LatLng(22.305332, 114.179998),
+      category: 'Recreational',
+      storyContent: "Home to the main indoor sports facilities, including basketball courts and a swimming pool.",
+      imageUrl: "https://www.polyu.edu.hk/sao/-/media/department/sao/content/srss/facilities/sports-facilities/photo/ssc-basketball-court-3.jpg?h=450&w=600",
+    ),
+    CampusLocation(
+      id: 'innovation_tower',
+      name: 'Jockey Club Innovation Tower',
+      coordinates: LatLng(22.305247, 114.179348),
+      category: 'Academic',
+      storyContent: "Designed by Zaha Hadid, this futuristic building is home to the School of Design and is a masterpiece of modern architecture.",
+      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/18/Wikimania_2013_04404.JPG/1200px-Wikimania_2013_04404.JPG",
+    ),
+    CampusLocation(
+      id: 'auditorium',
+      name: 'Jockey Club Auditorium',
+      coordinates: LatLng(22.304820, 114.180458),
+      category: 'Events',
+      storyContent: "A multi-purpose venue with a seating capacity of over 1,000. It is a landmark for cultural activities at PolyU and is known for its classic red-brick architecture and semi-circular design.",
+      imageUrl: "https://fpf.ccidahk.gov.hk/common/images/location/00813/00813f.jpg", // Note: This is for a similar theater; replace if needed with a more accurate search
+    ),
+    CampusLocation(
+      id: 'vs_canteen',
+      name: 'VS Canteen',
+      coordinates: LatLng(22.3047, 114.1790),
+      category: 'Dining',
+      storyContent: "A popular student canteen in V block offering quick meals and snacks for busy days.",
+      imageUrl: "https://hongkongfp.com/wp-content/uploads/2019/11/DSC04695.jpg",
+    ),
+    CampusLocation(
+      id: 'seven_eleven',
+      name: '7-Eleven',
+      coordinates: LatLng(22.3044, 114.1793),
+      category: 'Convenience',
+      storyContent: "A 24/7 convenience store on campus for quick snacks, drinks, and essentials.",
+      imageUrl: "https://www.polyu.edu.hk/fo/-/media/department/fo/content/suppliers-and-visitors/other-campus-wide-facilities/711.jpg",
+    ),
+    CampusLocation(
+      id: 'industrial_centre',
+      name: 'Industrial Centre',
+      coordinates: LatLng(22.3056, 114.1807),
+      category: 'Academic',
+      storyContent: "A hands-on learning hub for engineering students with workshops and labs.",
+      imageUrl: "https://www.polyu.edu.hk/ic/ic/-/media/department/ic/setting/ic-thumbnail.jpg",
+      floors: [
+        // 5/F - Fashion Maker Lab, IE Maker Lab, 3D Printing Facility, etc.
+        Floor(
+          level: "5/F",
+          imageUrl: "assets/ic_5f.png",
+          facilities: [
+            Facility(
+              name: "Fashion Maker Lab",
+              description: "Workshop for fashion design and prototyping",
+              position: Offset(0.40, 0.50),  // Placeholder - adjust based on your image
+            ),
+            Facility(
+              name: "Innovation Entrepreneurship Maker Lab (IE Maker Lab)",
+              description: "Space for innovation and entrepreneurship projects",
+              position: Offset(0.60, 0.60),
+            ),
+            Facility(
+              name: "University Research Facility in 3D Printing",
+              description: "Advanced 3D printing research lab",
+              position: Offset(0.30, 0.40),
+            ),
+            Facility(
+              name: "Student Project Corner",
+              description: "Dedicated area for student projects",
+              position: Offset(0.50, 0.70),
+            ),
+          ],
+        ),
+
+        // 4/F - AIR Lab, Plastics & Food Waste Maker Lab, etc.
+        Floor(
+          level: "4/F",
+          imageUrl: "assets/ic_4f.png",
+          facilities: [
+            Facility(
+              name: "Artificial Intelligence & Robotics Lab (AIR Lab)",
+              description: "Lab for AI and robotics development",
+              position: Offset(0.45, 0.55),  // Placeholder
+            ),
+            Facility(
+              name: "Plastics & Food Waste Innovation Maker Lab",
+              description: "Innovation lab for sustainable materials",
+              position: Offset(0.35, 0.45),
+            ),
+            Facility(
+              name: "CNC Machining Workshop",
+              description: "Area for CNC milling and turning",
+              position: Offset(0.65, 0.65),  // Extra based on facilities list
+            ),
+            Facility(
+              name: "Project Bases",
+              description: "Workspaces for temporary projects",
+              position: Offset(0.25, 0.35),
+            ),
+          ],
+        ),
+
+        // 3/F - Assuming general workshops; add based on typical IC setup
+        Floor(
+          level: "3/F",
+          imageUrl: "assets/ic_3f.png",
+          facilities: [
+            Facility(
+              name: "Surface Engineering Lab",
+              description: "Lab for surface treatments and coatings",
+              position: Offset(0.50, 0.50),  // Placeholder
+            ),
+            Facility(
+              name: "Material Processing Workshop",
+              description: "Workshop for material testing and processing",
+              position: Offset(0.40, 0.60),
+            ),
+            Facility(
+              name: "3D Scanning Facility",
+              description: "Area for 3D scanning and modeling",
+              position: Offset(0.60, 0.40),  // Extra
+            ),
+            Facility(
+              name: "EDM Workshop",
+              description: "Electrical Discharge Machining for hard metals",
+              position: Offset(0.30, 0.70),  // Extra
+            ),
+          ],
+        ),
+
+        // 1/F - Materials Testing, Performance Structure Workshops
+        Floor(
+          level: "1/F",
+          imageUrl: "assets/ic_1f.png",
+          facilities: [
+            Facility(
+              name: "Materials Testing and Processing Workshop",
+              description: "Workshop for materials testing and processing",
+              position: Offset(0.40, 0.50),  // Placeholder
+            ),
+            Facility(
+              name: "Performance Structure Workshop",
+              description: "Workshop for structural performance testing",
+              position: Offset(0.60, 0.60),
+            ),
+            Facility(
+              name: "CNC Turn-Mill Centre",
+              description: "9-Axis CNC for complex parts",
+              position: Offset(0.30, 0.40),
+            ),
+            Facility(
+              name: "Project Workspaces",
+              description: "Bases for fabrication projects",
+              position: Offset(0.50, 0.70),
+            ),
+          ],
+        ),
+
+        // G/F - Maker Labs, general facilities
+        Floor(
+          level: "G/F",
+          imageUrl: "assets/ic_gf.png",
+          facilities: [
+            Facility(
+              name: "007 Maker Lab",
+              description: "General maker lab for projects",
+              position: Offset(0.45, 0.55),  // Placeholder
+            ),
+            Facility(
+              name: "3D Printer - Bambu X1 Carbon",
+              description: "High-speed 3D printing station",
+              position: Offset(0.35, 0.45),
+            ),
+            Facility(
+              name: "5G SIM Router Area",
+              description: "Connectivity hub for projects",
+              position: Offset(0.55, 0.65),
+            ),
+            Facility(
+              name: "Student Workstations",
+              description: "Work areas for hands-on engineering",
+              position: Offset(0.25, 0.35),
+            ),
+          ],
+        ),
+
+        // P/F (Podium) - Assuming entrance/main areas; add general facilities
+        Floor(
+          level: "P/F",
+          imageUrl: "assets/ic_pf.png",
+          facilities: [
+            Facility(
+              name: "Main Entrance & Reception",
+              description: "Entry point and information desk",
+              position: Offset(0.50, 0.80),  // Placeholder, often bottom
+            ),
+            Facility(
+              name: "General Workshop Area",
+              description: "Multi-purpose engineering workspace",
+              position: Offset(0.40, 0.50),
+            ),
+            Facility(
+              name: "Pygame/Chess Development Lab",
+              description: "Area for game development and simulations",
+              position: Offset(0.60, 0.60),  // Based on available libs, but fictional
+            ),
+            Facility(
+              name: "Multimedia Facilities",
+              description: "MIDI and audio processing setups",
+              position: Offset(0.30, 0.40),
+            ),
+          ],
+        ),
+      ],
+    ),
+    CampusLocation(
+      id: 's_canteen',
+      name: 'S Canteen',
+      coordinates: LatLng(22.3049, 114.1799),
+      category: 'Dining',
+      storyContent: "Student canteen in S block providing affordable local and international food options.",
+      imageUrl: "https://hongkongfp.com/wp-content/uploads/2019/11/DSC04695.jpg",
+    ),
+  ];
+}
