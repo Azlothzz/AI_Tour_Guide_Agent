@@ -4,9 +4,6 @@
 
 A beautiful, intelligent Flutter-based mobile app that turns navigating The Hong Kong Polytechnic University (PolyU) into an engaging, conversational experience. Real-time AI narration, camera-based landmark recognition, personalized recommendations, indoor floor guides, and smart routing — all in one app.
 
-![App Banner](https://via.placeholder.com/800x400/ c8102e/ffffff?text=PolyU+AI+Tour+Guide)  
-*(Replace with a nice screenshot of the app in 3D mode)*
-
 ## ✨ Key Features
 
 - **Real-time AI Narrator** — Proactive voice narration that updates as you walk (throttled every 15s)
