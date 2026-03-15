@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "953175427176",
+    "project_id": "polyu-tour-guide",
+    "storage_bucket": "polyu-tour-guide.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:953175427176:android:6909b79368286d86ae53dd",
+        "android_client_info": {
+          "package_name": "com.example.polyu_guide"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD1M5BgFQHl-HuW5M7oGAeRJHuW1Mqb7xk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "featureType": "all",
+    "elementType": "labels",
+    "stylers": [{"visibility": "off"}]
+  },
+  {
+    "featureType": "road",
+    "elementType": "labels",
+    "stylers": [{"visibility": "on"}]
+  },
+  {
+    "featureType": "road",
+    "elementType": "geometry",
+    "stylers": [{"color": "#ffffff"}, {"weight": 1.5}]
+  },
+  {
+    "featureType": "building",
+    "elementType": "geometry.fill",
+    "stylers": [{"color": "#e9e1d3"}, {"lightness": 8}]
+  }
+]

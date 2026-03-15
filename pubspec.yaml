@@ -31,6 +31,10 @@ dependencies:
   flutter:
     sdk: flutter
 
+  firebase_core: ^3.6.0          # Latest as of early 2026
+  cloud_firestore: ^5.4.4       # Matches firebase_core
+  firebase_auth: ^5.3.1
+
   google_maps_flutter: ^2.5.0
   geolocator: ^11.0.0
   dio: ^5.4.0
@@ -41,6 +45,8 @@ dependencies:
   speech_to_text: ^7.3.0
   flutter_tts: ^4.2.3
   flutter_dotenv: ^5.1.0
+  collection: ^1.17.0
+  google_mlkit_text_recognition: ^0.11.0
 
 dev_dependencies:
   flutter_test:
@@ -68,6 +74,7 @@ flutter:
     - .env
     - assets/
     - assets/markers/
+    - assets/map_style_polyu.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

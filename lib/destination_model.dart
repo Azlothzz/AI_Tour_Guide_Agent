@@ -1,5 +1,6 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'dart:ui' show Offset;
+
 /// Indoor floor data
 class Facility {
   final String name;
@@ -13,6 +14,26 @@ class Facility {
     this.icon,
     this.position,
   });
+
+  factory Facility.fromMap(Map<String, dynamic> map) {
+    final posMap = map['position'] as Map<String, dynamic>?;
+
+    double dx = 0.0;
+    double dy = 0.0;
+
+    if (posMap != null) {
+      // Support BOTH old style (dx/dy) and new Firebase style (x/y)
+      dx = double.tryParse(posMap['x']?.toString() ?? posMap['dx']?.toString() ?? '0') ?? 0.0;
+      dy = double.tryParse(posMap['y']?.toString() ?? posMap['dy']?.toString() ?? '0') ?? 0.0;
+    }
+
+    return Facility(
+      name: map['name'] ?? '',
+      description: map['description'] ?? '',
+      icon: map['icon'],
+      position: posMap != null ? Offset(dx, dy) : null,
+    );
+  }
 }
 
 class Floor {
@@ -25,6 +46,16 @@ class Floor {
     required this.imageUrl,
     required this.facilities,
   });
+
+  factory Floor.fromMap(Map<String, dynamic> map) {
+    return Floor(
+      level: map['level'] ?? '',
+      imageUrl: map['imageUrl'] ?? '',
+      facilities: (map['facilities'] as List<dynamic>? ?? [])
+          .map((f) => Facility.fromMap(f as Map<String, dynamic>))
+          .toList(),
+    );
+  }
 }
 
 /// Updated CampusLocation with indoor support
@@ -46,6 +77,41 @@ class CampusLocation {
     required this.imageUrl,
     this.floors = const [],
   });
+
+  CampusLocation copyWith({List<Floor>? floors}) {
+    return CampusLocation(
+      id: id,
+      name: name,
+      coordinates: coordinates,
+      category: category,
+      storyContent: storyContent,
+      imageUrl: imageUrl,
+      floors: floors ?? this.floors,
+    );
+  }
+
+  factory CampusLocation.fromMap(Map<String, dynamic> map) {
+    print('Parsing location ID: ${map['id'] ?? 'unknown'}');
+    print('Raw coordinates field: ${map['coordinates']}');
+    print('latitude type: ${map['coordinates']?['latitude']?.runtimeType}, value: ${map['coordinates']?['latitude']}');
+    print('longitude type: ${map['coordinates']?['longitude']?.runtimeType}, value: ${map['coordinates']?['longitude']}');
+
+    final coordsMap = map['coordinates'] as Map<String, dynamic>?;
+    return CampusLocation(
+      id: map['id'] ?? '',
+      name: map['name'] ?? '',
+      coordinates: coordsMap != null
+          ? LatLng(
+        double.tryParse(coordsMap['latitude']?.toString() ?? '0') ?? 0.0,
+        double.tryParse(coordsMap['longitude']?.toString() ?? '0') ?? 0.0,
+      )
+          : LatLng(0, 0),
+      category: map['category'] ?? '',
+      storyContent: map['storyContent'] ?? '',
+      imageUrl: map['imageUrl'] ?? '',
+      floors: [],  // Floors loaded separately
+    );
+  }
 
   static const List<CampusLocation> polyULocations = [
     CampusLocation(
@@ -75,7 +141,7 @@ class CampusLocation {
         // 6/F - Forum, Bubble, Group Rooms, Terrace, etc.
         Floor(
           level: "6/F",
-          imageUrl: "assets/library_6f.png",  // Update to your actual asset path
+          imageUrl: "assets/library_6fn.png",  // Update to your actual asset path
           facilities: [
             Facility(
               name: "Forum",
@@ -91,7 +157,7 @@ class CampusLocation {
         ),
         Floor(
           level: "5/F",
-          imageUrl: "assets/library_5f.png",
+          imageUrl: "assets/library_5fn.png",
           facilities: [
             Facility(
               name: "Quiet Study Areas",
@@ -109,7 +175,7 @@ class CampusLocation {
         // 4/F - i-Space, Digital Makerspace, Quiet Study (added 2 extras: Digital Visualisation Room, Group Study)
         Floor(
           level: "4/F",
-          imageUrl: "assets/library_4f.png",
+          imageUrl: "assets/library_4fn.png",
           facilities: [
             Facility(
               name: "i-Space",
@@ -127,7 +193,7 @@ class CampusLocation {
         // 3/F - Learning Labs, Quiet/Group Study, AV Carrels (added 2 extras: Online Meeting Rooms, Quiet Study)
         Floor(
           level: "3/F",
-          imageUrl: "assets/library_3f.png",
+          imageUrl: "assets/library_3fn.png",
           facilities: [
             Facility(
               name: "Computers & Study Areas",
@@ -145,7 +211,7 @@ class CampusLocation {
         // 1/F - 24-Hour Study Centre, Group Rooms, Seminar Rooms
         Floor(
           level: "1/F",
-          imageUrl: "assets/library_1f.png",
+          imageUrl: "assets/library_1fn.png",
           facilities: [
             Facility(
               name: "24-Hour Study Centre",
@@ -161,7 +227,7 @@ class CampusLocation {
         ),
         Floor(
           level: "P/F (Podium)",
-          imageUrl: "assets/library_pf.png",
+          imageUrl: "assets/library_pfn.png",
           facilities: [
             Facility(
               name: "Main Entrance & Service Counter",
@@ -182,7 +248,7 @@ class CampusLocation {
         ),
         Floor(
           level: "G/F",
-          imageUrl: "assets/library_gf.png",
+          imageUrl: "assets/library_gfn.png",
           facilities: [
             Facility(name: "Main Entrance & Service Counter", description: "Information desk and self-check machines", position: Offset(0.2, 0.8)),
             Facility(name: "Group Study Rooms", description: "Bookable group discussion rooms", position: Offset(0.5, 0.3)),

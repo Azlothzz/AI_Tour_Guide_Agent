@@ -1,7 +1,7 @@
 plugins {
     id("com.android.application")
     id("kotlin-android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("com.google.gms.google-services")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -36,6 +36,25 @@ android {
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+}
+
+dependencies {
+    // Use Firebase BoM for version management
+    implementation(platform("com.google.firebase:firebase-bom:34.10.0"))
+
+    // Add the Firebase libraries you need (no versions!)
+    implementation("com.google.firebase:firebase-analytics")     // optional
+    implementation("com.google.firebase:firebase-firestore")     // required for Firestore
+
+    // ... your other dependencies ...
+}
+
+allprojects {
+    repositories {
+        google()           // Must have this
+        mavenCentral()
+        maven { url = uri("https://maven.google.com") }  // explicit
     }
 }
 

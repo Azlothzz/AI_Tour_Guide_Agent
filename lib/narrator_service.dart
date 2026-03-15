@@ -1,4 +1,3 @@
-
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter/foundation.dart'; // for debugPrint
 import 'destination_model.dart';
@@ -7,16 +6,27 @@ import 'llm_service.dart';
 import 'events_service.dart';
 import 'map_service.dart';
 import 'user_profile_service.dart';
+import '/services/location_service.dart';        // ← NEW: for dynamic locations
 
 class NarratorService {
   final LLMService _llmService = LLMService();
   final MapService _mapService = MapService();
   final EventsService _eventsService = EventsService();
-  final UserProfileService _profileService = UserProfileService(); 
+  final UserProfileService _profileService = UserProfileService();
+  final LocationService _locationService = LocationService(); // ← NEW
 
-  String _getStaticContext(Position currentPosition) {
+  /// Fetch nearby locations from Firestore (or fallback to hardcoded)
+  Future<String> _getStaticContext(Position currentPosition) async {
+    List<CampusLocation> allLocations = [];
+    try {
+      allLocations = await _locationService.getAllLocations();
+    } catch (e) {
+      debugPrint('Failed to load locations for narrator: $e');
+      allLocations = CampusLocation.polyULocations; // fallback
+    }
+
     List<CampusLocation> nearbyLocations = [];
-    for (var location in CampusLocation.polyULocations) {
+    for (var location in allLocations) {
       if (location.coordinates.latitude != 0) {
         double distanceMeters = Geolocator.distanceBetween(
           currentPosition.latitude,
@@ -71,7 +81,7 @@ class NarratorService {
     }
     return context;
   }
-  
+
   String _buildNarrativePrompt({
     required String fullContext,
     required CampusLocation? destination,
@@ -84,7 +94,7 @@ class NarratorService {
 
     String specificContext = "\nUser Profile & Goal:\n";
     specificContext += "Current GPS: Lat ${currentPosition.latitude.toStringAsFixed(4)}, Lon ${currentPosition.longitude.toStringAsFixed(4)}\n";
-    specificContext += "User's primary interests: ${userPreferences.join(', ')}.\n"; 
+    specificContext += "User's primary interests: ${userPreferences.join(', ')}.\n";
     if (destination != null && destination.id != 'default') {
       specificContext += "Selected destination: ${destination.name}.\n";
     }
@@ -94,7 +104,7 @@ class NarratorService {
 
     return systemPrompt + specificContext + instruction + "\n\n--- FULL CONTEXT ---\n" + fullContext;
   }
-  
+
   Future<String> generateNarrative({
     required Position currentPosition,
     required CampusLocation? destination,
@@ -106,8 +116,8 @@ class NarratorService {
       debugPrint("Failed to load preferences. Using defaults. Error: $e");
     }
 
-    final staticContext = _getStaticContext(currentPosition);
-    final dynamicContext = await _getDynamicContext(userPreferences); 
+    final staticContext = await _getStaticContext(currentPosition);   // ← now awaited
+    final dynamicContext = await _getDynamicContext(userPreferences);
     final fullContext = "$staticContext\n$dynamicContext";
 
     final prompt = _buildNarrativePrompt(
@@ -127,10 +137,10 @@ class NarratorService {
     } catch (e) {
       debugPrint("Failed to load preferences for chat context: $e");
     }
-    
-    final staticContext = _getStaticContext(currentPosition);
-    final dynamicContext = await _getDynamicContext(userPreferences); 
-    
+
+    final staticContext = await _getStaticContext(currentPosition);   // ← now awaited
+    final dynamicContext = await _getDynamicContext(userPreferences);
+
     return """
 User location: ${currentPosition.latitude.toStringAsFixed(4)}, ${currentPosition.longitude.toStringAsFixed(4)}.
 User interests: ${userPreferences.join(', ')}.

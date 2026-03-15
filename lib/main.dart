@@ -8,6 +8,14 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:math' as math;
+import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'firebase_options.dart';
+import 'package:collection/collection.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:ui' as ui;
+import 'package:dio/dio.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import 'landmark_detail_bottom_sheet.dart';
 import 'destination_model.dart';
@@ -15,9 +23,56 @@ import 'map_service.dart';
 import 'llm_service.dart';
 import 'narrator_service.dart';
 import 'profile_settings_screen.dart';
+import 'services/location_service.dart';
+import 'vision_service.dart';
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    await FirebaseAuth.instance.signInAnonymously();
+    print('✅ Signed in anonymously - User ID: ${FirebaseAuth.instance.currentUser?.uid}');
+  } catch (e) {
+    print('⚠️ Anonymous sign-in failed (probably not enabled yet): $e');
+    // App continues anyway
+  }
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  try {
+    final doc = await FirebaseFirestore.instance.collection('locations').doc('Library').get();
+    if (doc.exists) {
+      print('Firestore read SUCCESS! Library name: ${doc.data()?['name']}');
+    } else {
+      print('Document not found');
+    }
+  } catch (e) {
+    print('Read error: $e');
+  }
+  // Optional test: Write a small document to confirm connection
+  // You can remove this block after confirming it works
+  try {
+    await FirebaseFirestore.instance
+        .collection('test_connection')
+        .doc('status')
+        .set({
+      'message': 'Firebase connected successfully from PolyU Guide!',
+      'timestamp': FieldValue.serverTimestamp(),
+      'app_version': 'dev',
+      'student_id': '22103518D',
+      'date': DateTime.now().toIso8601String(),
+    });
+    print('Firestore test write SUCCESS! Check Firebase Console → Firestore → test_connection/status');
+  } catch (e) {
+    print('Firestore connection FAILED: $e');
+  }
+
+  // Load your .env file (keep this)
   await dotenv.load(fileName: ".env");
+
+  // Start the app
   runApp(const PolyUTourApp());
 }
 
@@ -48,14 +103,26 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
+  final Completer<void> _mapInitialized = Completer<void>();
   final MapService _mapService = MapService();
   final NarratorService _narratorService = NarratorService();
   final LLMService _llmService = LLMService();
+  final LocationService _locationService = LocationService();
+  late final Future<List<CampusLocation>> _locationsFuture;
+  final VisionService _visionService = VisionService();
 
+  DateTime? _lastNarrationTime;
   GoogleMapController? _mapController;
-  CampusLocation? _selectedDestination;
+  String _mapStyle = '';
+  String? _selectedDestinationId;
+  CampusLocation? _selectedDestination;   // ← NEW
+  List<CampusLocation> _allLocations = []; // ← NEW (fixes "locations" error)
   Polyline? _routePolyline;
   Position? _currentPosition;
+  bool _is3DMode = true;
+  double _userHeading = 0.0;                    // ← NEW
+  BitmapDescriptor? _userLocationIcon;          // ← NEW
+  Marker? _userLocationMarker;                  // ← NEW
 
   String _currentNarrative = "Welcome! The AI Narrator is ready.";
   String _lastSpokenNarrative = "";
@@ -66,21 +133,44 @@ class _MapScreenState extends State<MapScreen> {
 
   int _activeSessionId = 0;
 
+  late StreamSubscription<Position> _positionSubscription;
+
   @override
   void initState() {
     super.initState();
+    _loadMapStyle();
+    _locationsFuture = _locationService.getAllLocations();
+    _loadCustomMarkerIcons();
+    _loadUserArrowIcon();
     _tts = FlutterTts();
     _speech = stt.SpeechToText();
     _checkLocationPermission();
 
-    Geolocator.getPositionStream(
+    _positionSubscription = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 10,
+        accuracy: LocationAccuracy.best,      // better arrow direction
+        distanceFilter: 8,
       ),
     ).listen((Position position) {
       _currentPosition = position;
-      _updateNarrative();
+      if (position.heading >= 0) {
+        _userHeading = position.heading;
+      }
+
+      _updateUserMarker();
+
+      // ← SMART THROTTLE: only narrate every 15 seconds
+      if (_lastNarrationTime == null ||
+          DateTime.now().difference(_lastNarrationTime!) >= const Duration(seconds: 15)) {
+        _updateNarrative();
+        _lastNarrationTime = DateTime.now();
+      }
+
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLng(
+          LatLng(position.latitude, position.longitude),
+        ),
+      );
     });
   }
 
@@ -122,6 +212,9 @@ class _MapScreenState extends State<MapScreen> {
           CameraPosition(target: LatLng(position.latitude, position.longitude), zoom: 17.0),
         ));
       }
+      if (_userLocationIcon != null) {
+        _updateUserMarker();
+      }
     } catch (e) {
       debugPrint('Error: $e');
     }
@@ -134,11 +227,24 @@ class _MapScreenState extends State<MapScreen> {
 
     setState(() {
       _selectedDestination = location;
+      _selectedDestinationId = location.id;
     });
+
+    // ←←← SMART WAYPOINT MAP (add more buildings anytime)
+    const waypointMap = {
+      'innovation_tower': [LatLng(22.30561519683864, 114.17915828225787)],   // central plaza
+      'seven_eleven':    [LatLng(22.304616462118535, 114.17923589337497)],   // internal path near 7-Eleven
+      'library':         [LatLng(22.303410984782165, 114.17989673033321)],   // podium shortcut
+      'u_garden':        [LatLng(22.3029, 114.1795)],   // dining area path
+      'sports_hall':     [LatLng(22.3050, 114.1798)],   // sports centre shortcut
+      'industrial_centre':     [LatLng(22.305526530200126, 114.18062745801605)],
+      // Add more here as you test...
+    };
 
     final polyline = await _mapService.getRoutePolyline(
       LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
       location.coordinates,
+      waypoints: waypointMap[location.id] ?? null,
     );
 
     if (sessionId != _activeSessionId) return;
@@ -236,13 +342,28 @@ class _MapScreenState extends State<MapScreen> {
 
                           final match = RegExp(r'\[GUIDE_TO: (\w+)\]').firstMatch(aiResponse);
                           if (match != null) {
-                            final locationId = match.group(1);
-                            final location = CampusLocation.polyULocations.firstWhere(
-                                  (loc) => loc.id == locationId,
-                              orElse: () => CampusLocation.polyULocations.first,
-                            );
-                            if (location.id != 'default') {
+                            final locationId = match.group(1)!.trim();  // e.g. "auditorium"
+
+                            // Use the CURRENT locations list from Firestore (not polyULocations!)
+                            final location = _allLocations.firstWhereOrNull((loc) => loc.id == locationId);
+
+                            if (location != null) {
+                              setState(() {
+                                _selectedDestinationId = locationId;  // ← store ID (you need to change field type first)
+                              });
+
+                              // Move camera to it
+                              _mapController?.animateCamera(
+                                CameraUpdate.newLatLng(location.coordinates),
+                              );
+
+                              // Show confirmation or bottom sheet
                               _showGuideConfirmation(location);
+                            } else {
+                              // Not found in current list
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Location "$locationId" not found')),
+                              );
                             }
                           }
                         }
@@ -283,11 +404,21 @@ class _MapScreenState extends State<MapScreen> {
     if (shouldNavigate == true) {
       setState(() {
         _selectedDestination = location;
+        _selectedDestinationId = location.id;
       });
 
+      // ←←← USE THE SAME SMART ROUTING HERE
       final polyline = await _mapService.getRoutePolyline(
         LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
         location.coordinates,
+        waypoints: {
+          'innovation_tower': [LatLng(22.30561519683864, 114.17915828225787)],
+          'seven_eleven':     [LatLng(22.304616462118535, 114.17923589337497)],
+          'library':          [LatLng(22.30341, 114.17990)],
+          'u_garden':         [LatLng(22.3029, 114.1795)],
+          'sports_hall':      [LatLng(22.3050, 114.1798)],
+          'industrial_centre': [LatLng(22.305526530200126, 114.18062745801605)],
+        }[location.id] ?? null,
       );
 
       setState(() {
@@ -333,12 +464,177 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  Set<Marker> _buildDestinationMarker() {
+
+    if (_selectedDestinationId == null) return {};
+
+    final selected = _allLocations.firstWhereOrNull((l) => l.id == _selectedDestinationId);
+    if (selected == null) return {};
+
+    return {
+      Marker(
+        markerId: const MarkerId('destination'),
+        position: selected.coordinates,
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+        infoWindow: InfoWindow(
+          title: 'Destination: ${selected.name}',
+        ),
+      ),
+    };
+  }
+
+  Map<String, BitmapDescriptor> _customMarkerIcons = {};
+
+  Future<void> _loadCustomMarkerIcons() async {
+    final locations = await _locationsFuture;
+    for (var loc in locations) {
+      if (loc.id != 'default' && loc.imageUrl.isNotEmpty) {
+        _customMarkerIcons[loc.id] = await _createCircleMarker(loc);
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadMapStyle() async {
+    try {
+      final String styleString = await rootBundle.loadString('assets/map_style_polyu.json');
+      _mapStyle = styleString;
+
+      if (_mapController != null) {
+        await _mapController!.setMapStyle(_mapStyle);
+        debugPrint('✅ Clean PolyU Campus Style Applied');
+      }
+    } catch (e) {
+      debugPrint('❌ Map style failed: $e');
+    }
+  }
+
+  Future<BitmapDescriptor> _createCircleMarker(CampusLocation loc) async {
+    try {
+      // 1. Download the real building photo
+      final response = await Dio().get(
+        loc.imageUrl,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final imageBytes = response.data as Uint8List;
+
+      final codec = await ui.instantiateImageCodec(imageBytes);
+      final frame = await codec.getNextFrame();
+      final photo = frame.image;
+
+      // 2. Create canvas for the marker
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      const size = 120.0;
+
+      // White outer ring
+      final outerPaint = Paint()..color = Colors.white;
+      canvas.drawCircle(const Offset(60, 60), 58, outerPaint);
+
+      // Colored border ring
+      final color = _getMarkerColor(loc.category);
+      final borderPaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8;
+      canvas.drawCircle(const Offset(60, 60), 54, borderPaint);
+
+      // Clip photo into perfect circle
+      final clipPath = Path()..addOval(Rect.fromCircle(center: const Offset(60, 60), radius: 46));
+      canvas.save();
+      canvas.clipPath(clipPath);
+      canvas.drawImageRect(
+        photo,
+        Rect.fromLTWH(0, 0, photo.width.toDouble(), photo.height.toDouble()),
+        Rect.fromCircle(center: const Offset(60, 60), radius: 46),
+        Paint(),
+      );
+      canvas.restore();
+
+      final image = await recorder.endRecording().toImage(size.toInt(), size.toInt());
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+
+      return BitmapDescriptor.fromBytes(bytes);
+    } catch (e) {
+      debugPrint('Failed to load image for ${loc.name}: $e');
+      return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed); // fallback
+    }
+  }
+
+  void _updateUserMarker() {
+    if (_currentPosition == null || _userLocationIcon == null) return;
+
+    _userLocationMarker = Marker(
+      markerId: const MarkerId('user_location'),
+      position: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+      icon: _userLocationIcon!,
+      rotation: _userHeading,
+      anchor: const Offset(0.5, 0.5),   // center of the arrow
+      zIndex: 200,                      // always on top
+    );
+
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadUserArrowIcon() async {
+    _userLocationIcon = await _createArrowIcon();
+    if (mounted) setState(() {});
+  }
+
+  Future<BitmapDescriptor> _createArrowIcon() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const double size = 80.0;
+
+    // Red navigation arrow (matches your app theme)
+    final paint = Paint()
+      ..color = Colors.red.withOpacity(0.95)   // ← CHANGED TO RED
+      ..style = PaintingStyle.fill;
+
+    final path = Path()
+      ..moveTo(size / 2, 8)           // tip
+      ..lineTo(18, 62)
+      ..lineTo(size - 18, 62)
+      ..close();
+
+    // Small base rectangle
+    canvas.drawRect(Rect.fromLTWH(28, 55, size - 56, 12), paint);
+    canvas.drawPath(path, paint);
+
+    final image = await recorder.endRecording().toImage(size.toInt(), size.toInt());
+    final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+
+    return BitmapDescriptor.fromBytes(bytes);
+  }
+
+  Color _getMarkerColor(String category) {
+    final cat = category.toLowerCase();
+    if (cat.contains('dining') || cat.contains('cafe') || cat.contains('canteen')) return Colors.orange;
+    if (cat.contains('study') || cat.contains('library')) return Colors.blue;
+    if (cat.contains('sports') || cat.contains('recreational')) return Colors.green;
+    if (cat.contains('academic') || cat.contains('innovation')) return Colors.purple;
+    if (cat.contains('events') || cat.contains('auditorium')) return Colors.pink;
+    return Colors.red;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('PolyU AI Tour Guide'),
         actions: [
+          // ← NEW: Vision camera moved here (top-right)
+          IconButton(
+            icon: const Icon(Icons.camera_alt, color: Colors.white, size: 28),
+            tooltip: 'Scan Landmark',
+            onPressed: () async {
+              final location = await _visionService.scanLandmark(_allLocations, context);
+              if (location != null) {
+                _onDestinationSelected(location);
+              }
+            },
+          ),
+          // Original settings button
           IconButton(
             icon: const Icon(Icons.settings),
             onPressed: () {
@@ -350,121 +646,189 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ],
       ),
-      body: Stack(
+      body: FutureBuilder<List<CampusLocation>>(
+        future: _locationsFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: Colors.red));
+          } else if (snapshot.hasError) {
+            return Center(child: Text('Error loading locations: ${snapshot.error}'));
+          } else {
+            final locations = snapshot.data ?? CampusLocation.polyULocations;
+            _allLocations = locations;
+            return Stack(
+              children: [
+                GoogleMap(
+                  onMapCreated: (GoogleMapController controller) {
+                    _mapController = controller;
+                    if (!_mapInitialized.isCompleted) {
+                      _mapInitialized.complete();
+                      _goToCurrentLocation();
+                    }
+
+                    if (_mapStyle.isNotEmpty) {
+                      _mapController!.setMapStyle(_mapStyle);
+                      debugPrint('✅ No-label style applied');
+                    }
+                  },
+                  initialCameraPosition: const CameraPosition(
+                    target: LatLng(22.3034, 114.1800),
+                    zoom: 17.8,
+                    tilt: 52.0,
+                    bearing: 340.0,
+                  ),
+                  myLocationEnabled: false,
+                  myLocationButtonEnabled: true,
+                  mapType: _is3DMode ? MapType.hybrid : MapType.normal,
+                  buildingsEnabled: _is3DMode,
+                  tiltGesturesEnabled: true,
+                  rotateGesturesEnabled: true,
+
+                  polylines: _routePolyline != null ? {_routePolyline!} : {},
+                  markers: {
+                    if (_userLocationMarker != null) _userLocationMarker!,
+                    ..._allLocations
+                        .where((loc) => loc.id != 'default')
+                        .map((loc) => Marker(
+                      markerId: MarkerId(loc.id),
+                      position: loc.coordinates,
+                      icon: _customMarkerIcons[loc.id] ?? BitmapDescriptor.defaultMarker,
+                      infoWindow: InfoWindow(
+                        title: loc.name,
+                        snippet: 'Tap for details',
+                        onTap: () => _showLandmarkDetailsAndNavigate(loc),
+                      ),
+                    )),
+                    if (_selectedDestinationId != null) ..._buildDestinationMarker(),
+                  },
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    color: Colors.red.withOpacity(0.9),
+                    padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 16.0),
+                    child: SafeArea(
+                      child: Text(
+                        _currentNarrative,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15.0,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 110,                    // ← raised from 80 to 160 (big breathing room)
+                  left: 16,
+                  right: 16,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12.0),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.15),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        isExpanded: true,
+                        value: _selectedDestinationId,
+                        hint: const Text('Select a Destination'),
+                        icon: const Icon(Icons.arrow_downward, color: Colors.red),
+                        elevation: 16,
+                        style: const TextStyle(color: Colors.black87, fontSize: 16),
+                        onChanged: (String? newId) {
+                          if (newId == null || newId == 'default') return;
+                          final selectedLocation = _allLocations.firstWhereOrNull(
+                                (loc) => loc.id == newId,
+                          );
+                          if (selectedLocation != null) {
+                            _onDestinationSelected(selectedLocation);
+                          }
+                        },
+                        items: _allLocations
+                            .where((loc) => loc.id != 'default')
+                            .map<DropdownMenuItem<String>>((CampusLocation location) {
+                          return DropdownMenuItem<String>(
+                            value: location.id,
+                            child: Text(location.name),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+        },
+      ),
+      floatingActionButton: Stack(
         children: [
-          GoogleMap(
-            onMapCreated: (GoogleMapController controller) {
-              _mapController = controller;
-              _goToCurrentLocation();
-            },
-            initialCameraPosition: const CameraPosition(
-              target: LatLng(22.3034, 114.1800),
-              zoom: 17.0,
-            ),
-            myLocationEnabled: true,
-            myLocationButtonEnabled: true,
-            mapType: MapType.normal,
-            polylines: _routePolyline != null ? {_routePolyline!} : {},
-            markers: {
-              ...CampusLocation.polyULocations
-                  .where((loc) => loc.id != 'default')
-                  .map((loc) => Marker(
-                markerId: MarkerId(loc.id),
-                position: loc.coordinates,
-                infoWindow: InfoWindow(
-                  title: loc.name,
-                  snippet: 'Tap for details',
-                  onTap: () => _showLandmarkDetailsAndNavigate(loc),
-                ),
-              )),
-              if (_selectedDestination != null)
-                Marker(
-                  markerId: const MarkerId('destination'),
-                  position: _selectedDestination!.coordinates,
-                  icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
-                  infoWindow: InfoWindow(title: 'Destination: ${_selectedDestination!.name}'),
-                ),
-            },
-          ),
+          // 1. Big "Ask the Guide" — stays at bottom center (unchanged)
           Positioned(
-            top: 0,
+            bottom: 28,                     // ← raised from 20 to 80 (perfect gap under dropdown)
             left: 0,
             right: 0,
-            child: Container(
-              color: Colors.red.withOpacity(0.9),
-              padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 16.0),
-              child: SafeArea(
-                child: Text(
-                  _currentNarrative,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15.0,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+            child: Center(
+              child: FloatingActionButton.extended(
+                heroTag: "narrator",
+                onPressed: _showChatDialog,
+                backgroundColor: Colors.redAccent,
+                elevation: 6,               // ← nicer shadow
+                label: const Text('Ask the Guide'),
+                icon: const Icon(Icons.mic, color: Colors.white),
               ),
             ),
           ),
+
+          // 2. Right column — now MUCH cleaner and higher up
           Positioned(
-            bottom: 80,
-            left: 16,
+            bottom: 180,           // ← raised from 100 to 180 (big breathing room)
             right: 16,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8.0),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.2),
-                    blurRadius: 5,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12.0),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<CampusLocation>(
-                  isExpanded: true,
-                  value: _selectedDestination ?? CampusLocation.polyULocations.first,
-                  icon: const Icon(Icons.arrow_downward, color: Colors.red),
-                  elevation: 16,
-                  style: const TextStyle(color: Colors.black87, fontSize: 16),
-                  onChanged: _onDestinationSelected,
-                  items: CampusLocation.polyULocations
-                      .map<DropdownMenuItem<CampusLocation>>((CampusLocation location) {
-                    return DropdownMenuItem<CampusLocation>(
-                      value: location,
-                      child: Text(location.name),
-                    );
-                  }).toList(),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                // My Location button
+                FloatingActionButton.small(
+                  heroTag: "location",
+                  onPressed: _goToCurrentLocation,
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.red,
+                  elevation: 4,                    // ← subtle shadow for polish
+                  child: const Icon(Icons.my_location),
                 ),
-              ),
+
+                const SizedBox(height: 24),        // ← increased from 12 to 24 (more space)
+
+                // 3D / 2D toggle button
+                FloatingActionButton.small(
+                  heroTag: "toggle3d",
+                  onPressed: () {
+                    setState(() => _is3DMode = !_is3DMode);
+                    _goToCurrentLocation();
+                  },
+                  backgroundColor: _is3DMode ? Colors.deepPurple : Colors.grey[700],
+                  elevation: 4,
+                  child: Icon(
+                    _is3DMode ? Icons.view_in_ar : Icons.map,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
-      floatingActionButton: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          FloatingActionButton.small(
-            heroTag: "location",
-            onPressed: _goToCurrentLocation,
-            backgroundColor: Colors.white,
-            foregroundColor: Colors.red,
-            child: const Icon(Icons.my_location),
-          ),
-          const SizedBox(height: 10),
-          FloatingActionButton.extended(
-            heroTag: "narrator",
-            onPressed: _showChatDialog,
-            backgroundColor: Colors.redAccent,
-            label: const Text('Ask the Guide'),
-            icon: const Icon(Icons.mic, color: Colors.white),
-          ),
-        ],
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
 }

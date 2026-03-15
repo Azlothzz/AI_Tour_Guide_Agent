@@ -1,8 +1,7 @@
-
 import 'package:dio/dio.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:geolocator/geolocator.dart'; // Make sure this import is present
-import 'package:flutter/foundation.dart'; // For debugPrint
+import 'package:geolocator/geolocator.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 const String googleApiKey = "AIzaSyD1VIYvlU4vqQdwQXezZfrohjtRg21wxfU";
@@ -10,15 +9,25 @@ const String googleApiKey = "AIzaSyD1VIYvlU4vqQdwQXezZfrohjtRg21wxfU";
 class MapService {
   final Dio _dio = Dio();
 
+  /// Now accepts optional waypoints to force better campus paths
   Future<Polyline?> getRoutePolyline(
-    LatLng origin,
-    LatLng destination,
-  ) async {
-    final url = 'https://maps.googleapis.com/maps/api/directions/json?'
+      LatLng origin,
+      LatLng destination, {
+        List<LatLng>? waypoints,   // ← NEW: pass campus shortcuts here
+      }) async {
+    String url = 'https://maps.googleapis.com/maps/api/directions/json?'
         'origin=${origin.latitude},${origin.longitude}'
         '&destination=${destination.latitude},${destination.longitude}'
         '&mode=walking'
+        '&alternatives=true'
+        '&region=hk'
         '&key=$googleApiKey';
+
+    // Add waypoint if provided (forces the route through the campus interior)
+    if (waypoints != null && waypoints.isNotEmpty) {
+      final wpString = waypoints.map((wp) => '${wp.latitude},${wp.longitude}').join('|');
+      url += '&waypoints=$wpString';
+    }
 
     try {
       final response = await _dio.get(url);
@@ -27,18 +36,30 @@ class MapService {
         final data = response.data;
 
         if (data['routes'] != null && data['routes'].isNotEmpty) {
-          final encodedPolyline = data['routes'][0]['overview_polyline']['points'] as String;
+          final routes = data['routes'] as List<dynamic>;
 
+          // Pick the shortest route
+          Map<String, dynamic>? bestRoute;
+          int minDistance = 999999999;
+
+          for (var route in routes) {
+            final leg = route['legs'][0];
+            final distance = leg['distance']['value'] as int;
+            if (distance < minDistance) {
+              minDistance = distance;
+              bestRoute = route;
+            }
+          }
+
+          final encodedPolyline = bestRoute!['overview_polyline']['points'] as String;
           final List<LatLng> decodedPoints = _decodePolyline(encodedPolyline);
 
-          final Polyline routePolyline = Polyline(
+          return Polyline(
             polylineId: const PolylineId('route_path'),
             points: decodedPoints,
             color: Colors.blue,
             width: 6,
           );
-
-          return routePolyline;
         }
       }
     } catch (e) {
