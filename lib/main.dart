@@ -25,6 +25,8 @@ import 'narrator_service.dart';
 import 'profile_settings_screen.dart';
 import 'services/location_service.dart';
 import 'vision_service.dart';
+import 'echoes_service.dart';
+import 'echoes_wall_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -68,6 +70,15 @@ Future<void> main() async {
   } catch (e) {
     print('Firestore connection FAILED: $e');
   }
+
+  // ==================== ECHO CLEANUP (15-day rule) ====================
+  try {
+    await EchoesService().deleteOldEchoes();
+    print('✅ Old echoes cleaned up (15-day rule applied)');
+  } catch (e) {
+    print('Echo cleanup skipped: $e');
+  }
+  // ==================== END CLEANUP ====================
 
   // Load your .env file (keep this)
   await dotenv.load(fileName: ".env");
@@ -238,7 +249,9 @@ class _MapScreenState extends State<MapScreen> {
       'u_garden':        [LatLng(22.3029, 114.1795)],   // dining area path
       'sports_hall':     [LatLng(22.3050, 114.1798)],   // sports centre shortcut
       'industrial_centre':     [LatLng(22.305526530200126, 114.18062745801605)],
-      // Add more here as you test...
+
+      'core_p': [LatLng(22.303675553804542, 114.1804083808579)],   // same as above
+      'core_a': [LatLng(22.30420, 114.17980)],
     };
 
     final polyline = await _mapService.getRoutePolyline(
@@ -329,41 +342,80 @@ class _MapScreenState extends State<MapScreen> {
                         final int sessionId = _startNewAction();
 
                         final fullContext = await _narratorService.getFullContext(_currentPosition!);
-                        aiResponse = await _llmService.getLLMResponse(userInput, fullContext);
+                        String rawResponse = await _llmService.getLLMResponse(userInput, fullContext);
+
+                        final offerMatch = RegExp(r'\[OFFER_GUIDE:\s*([a-zA-Z0-9_]+)\]').firstMatch(rawResponse);
+                        String? locationId = offerMatch?.group(1)?.trim();
+
+                        String cleanResponse = rawResponse
+                            .replaceAll(RegExp(r'\[OFFER_GUIDE:\s*[a-zA-Z0-9_]+\]'), '')
+                            .trim();
 
                         if (sessionId == _activeSessionId && mounted) {
-                          setModalState(() {});
-                          setState(() {
-                            _currentNarrative = aiResponse;
-                          });
-                          _speak(aiResponse);
+                          // ==================== SEPARATED LOGIC (Landmarks vs Professors) ====================
+                          final lower = cleanResponse.toLowerCase();
 
-                          _lastSpokenNarrative = aiResponse;
+                          // 1. Check if this is a professor reply
+                          final profMatch = RegExp(
+                            r"(?:Professor|Prof\.?)\s+([A-Za-z\s]+?)(?:'s office| is located| on the)",
+                            caseSensitive: false,
+                          ).firstMatch(cleanResponse);
 
-                          final match = RegExp(r'\[GUIDE_TO: (\w+)\]').firstMatch(aiResponse);
-                          if (match != null) {
-                            final locationId = match.group(1)!.trim();  // e.g. "auditorium"
+                          bool isProfessor = profMatch != null;
 
-                            // Use the CURRENT locations list from Firestore (not polyULocations!)
-                            final location = _allLocations.firstWhereOrNull((loc) => loc.id == locationId);
+                          if (isProfessor) {
+                            // Professors: speak normally
+                            setState(() => _currentNarrative = cleanResponse);
+                            _speak(cleanResponse);
+                            _lastSpokenNarrative = cleanResponse;
+                          }
+                          // Else: any landmark → completely silent (no text, no voice)
+                          // ================================================================================
+
+                          // Get location ID (robust fallback for "Library", "library", "auditorium", etc.)
+                          if (locationId == null) {
+                            for (var loc in _allLocations) {
+                              if (loc.id == 'default') continue;
+                              final locLower = loc.id.toLowerCase();
+                              final nameLower = loc.name.toLowerCase();
+                              if (lower.contains(locLower) ||
+                                  lower.contains(nameLower) ||
+                                  (loc.id == 'library' && lower.contains('library')) ||
+                                  (loc.id == 'library' && lower.contains('pao'))) {
+                                locationId = loc.id;
+                                break;
+                              }
+                            }
+                          }
+
+                          if (locationId != null) {
+                            final location = _allLocations.firstWhereOrNull((loc) =>
+                            loc.id == locationId ||
+                                loc.id.contains(locationId!) ||
+                                loc.name.toLowerCase().contains(locationId.toLowerCase())
+                            );
 
                             if (location != null) {
-                              setState(() {
-                                _selectedDestinationId = locationId;  // ← store ID (you need to change field type first)
-                              });
+                              setState(() => _selectedDestinationId = location.id);
 
-                              // Move camera to it
                               _mapController?.animateCamera(
                                 CameraUpdate.newLatLng(location.coordinates),
                               );
 
-                              // Show confirmation or bottom sheet
-                              _showGuideConfirmation(location);
-                            } else {
-                              // Not found in current list
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Location "$locationId" not found')),
-                              );
+                              // ✅ IMPORTANT: differentiate professor vs landmark
+                              if (isProfessor) {
+                                // Show professor name in popup
+                                _showGuideConfirmation(location, cleanResponse);
+
+                                // ALSO speak + show text (you lost this before!)
+                                setState(() => _currentNarrative = cleanResponse);
+                                _speak(cleanResponse);
+                                _lastSpokenNarrative = cleanResponse;
+
+                              } else {
+                                // Landmarks: silent + popup only (your intended behavior)
+                                _showGuideConfirmation(location, cleanResponse);
+                              }
                             }
                           }
                         }
@@ -441,28 +493,134 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  void _showGuideConfirmation(CampusLocation location) {
+  void _showGuideConfirmation(CampusLocation location, String cleanResponse) {
+
+    // Auto-detect professor name from AI reply
+    String displayName = location.name;
+
+    // Safe regex to catch "Prof. Pang WaiMan", "Professor Lee", etc.
+    final profMatch = RegExp(
+      r"(?:Professor|Prof\.?)\s+([A-Za-z\s]+?)(?:'s office| is located| on the)",
+      caseSensitive: false,
+    ).firstMatch(cleanResponse);
+
+    if (profMatch != null && profMatch.group(1) != null) {
+    displayName = "Prof. ${profMatch.group(1)!.trim()}";
+    }
+
     showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+    title: const Text('Guide You There?'),
+    content: Text('Do you want me to guide you to $displayName?'),
+    actions: [
+    TextButton(
+    onPressed: () => Navigator.pop(context),
+    child: const Text('No'),
+    ),
+    TextButton(
+    onPressed: () {
+    Navigator.pop(context);
+    _onDestinationSelected(location);
+    },
+    child: const Text('Yes'),
+    ),
+    ],
+    ),
+    );
+    }
+
+  void _showLeaveEchoSheet(CampusLocation location) {
+    final controller = TextEditingController();
+    bool isRecording = false;
+
+    showModalBottomSheet(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Guide You There?'),
-        content: Text('Do you want me to guide you to ${location.name}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('No'),
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text("Leave an Echo at ${location.name}",
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                const Text("Record a 10-second tip for future students (anonymous)"),
+                const SizedBox(height: 16),
+
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    setModalState(() => isRecording = !isRecording);
+                    if (isRecording) {
+                      await _speech.listen(onResult: (result) {
+                        controller.text = result.recognizedWords;
+                      });
+                    } else {
+                      await _speech.stop();
+                    }
+                  },
+                  icon: Icon(isRecording ? Icons.stop : Icons.mic),
+                  label: Text(isRecording ? "Stop Recording" : "Start Recording"),
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                ),
+
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  decoration: const InputDecoration(labelText: "Or type your tip"),
+                ),
+
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () async {
+                    if (controller.text.trim().isNotEmpty) {
+                      await EchoesService().saveEcho(location.id, controller.text.trim());
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("✅ Echo saved! Future students will hear it.")),
+                      );
+                    }
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text("Save Echo"),
+                )
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _onDestinationSelected(location);
-            },
-            child: const Text('Yes'),
-          ),
-        ],
+        ),
       ),
     );
   }
+
+  Future<CampusLocation?> _getCurrentEchoTarget() async {
+    if (_selectedDestination != null) {
+      return _selectedDestination;           // use selected destination first
+    }
+
+    if (_currentPosition == null) return null;
+
+    final allLocs = await _locationService.getAllLocations();
+    CampusLocation? nearest;
+    double minDistance = double.infinity;
+
+    for (var loc in allLocs) {
+      if (loc.id == 'default') continue;
+      final dist = Geolocator.distanceBetween(
+        _currentPosition!.latitude,
+        _currentPosition!.longitude,
+        loc.coordinates.latitude,
+        loc.coordinates.longitude,
+      );
+      if (dist < minDistance && dist < 80) {   // within ~80m
+        minDistance = dist;
+        nearest = loc;
+      }
+    }
+    return nearest;
+  }
+  // ==================== END ====================
 
   Set<Marker> _buildDestinationMarker() {
 
@@ -631,7 +789,37 @@ class _MapScreenState extends State<MapScreen> {
               final location = await _visionService.scanLandmark(_allLocations, context);
               if (location != null) {
                 _onDestinationSelected(location);
+
+                Future.delayed(const Duration(milliseconds: 800), () {
+                  if (mounted) _showLeaveEchoSheet(location);
+                });
               }
+            },
+          ),
+
+          IconButton(
+            icon: const Icon(Icons.mic, color: Colors.white, size: 28),
+            tooltip: 'Leave an Echo',
+            onPressed: () async {
+              final target = await _getCurrentEchoTarget();
+              if (target != null) {
+                _showLeaveEchoSheet(target);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Move closer to a building or select one first')),
+                );
+              }
+            },
+          ),
+
+          IconButton(
+            icon: const Icon(Icons.chat_bubble_outline, color: Colors.white, size: 28),
+            tooltip: 'Echoes Wall',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EchoesWallScreen()),
+              );
             },
           ),
           // Original settings button
@@ -688,7 +876,7 @@ class _MapScreenState extends State<MapScreen> {
                   markers: {
                     if (_userLocationMarker != null) _userLocationMarker!,
                     ..._allLocations
-                        .where((loc) => loc.id != 'default')
+                        .where((loc) => loc.id != 'default' && !loc.id.startsWith('core_'))
                         .map((loc) => Marker(
                       markerId: MarkerId(loc.id),
                       position: loc.coordinates,
@@ -756,7 +944,7 @@ class _MapScreenState extends State<MapScreen> {
                           }
                         },
                         items: _allLocations
-                            .where((loc) => loc.id != 'default')
+                            .where((loc) => loc.id != 'default' && !loc.id.startsWith('core_') || loc.id == _selectedDestinationId)
                             .map<DropdownMenuItem<String>>((CampusLocation location) {
                           return DropdownMenuItem<String>(
                             value: location.id,

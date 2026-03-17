@@ -341,7 +341,6 @@ class CampusLocation {
           ],
         ),
 
-        // 4/F - AIR Lab, Plastics & Food Waste Maker Lab, etc.
         Floor(
           level: "4/F",
           imageUrl: "assets/ic_4f.png",
@@ -489,6 +488,49 @@ class CampusLocation {
       category: 'Dining',
       storyContent: "Student canteen in S block providing affordable local and international food options.",
       imageUrl: "https://hongkongfp.com/wp-content/uploads/2019/11/DSC04695.jpg",
+    ),
+
+
+
+    CampusLocation(
+      id: 'core_p',
+      name: 'Core P (Anita Chan Lai Ling Building)',
+      coordinates: LatLng(22.303675553804542, 114.1804083808579),
+      category: 'Academic',
+      storyContent: "Core P houses many academic offices and research labs. Perfect for meeting professors.",
+      imageUrl: "",
+    ),
+    CampusLocation(
+      id: 'core_a',
+      name: 'Core A',
+      coordinates: LatLng(22.30420, 114.17980),
+      category: 'Academic',
+      storyContent: "Core A – main academic block with many faculty offices.",
+      imageUrl: "",
+    ),
+    CampusLocation(
+      id: 'core_q',
+      name: 'Core Q',
+      coordinates: LatLng(22.30510, 114.17920),
+      category: 'Academic',
+      storyContent: "Core Q academic building.",
+      imageUrl: "",
+    ),
+    CampusLocation(
+      id: 'core_r',
+      name: 'Core R (Shirley Chan Building)',
+      coordinates: LatLng(22.30490, 114.17940),
+      category: 'Academic',
+      storyContent: "Core R academic offices.",
+      imageUrl: "",
+    ),
+    CampusLocation(
+      id: 'core_s',
+      name: 'Core S',
+      coordinates: LatLng(22.30440, 114.18010),
+      category: 'Academic',
+      storyContent: "Core S – another major office block.",
+      imageUrl: "",
     ),
   ];
 }

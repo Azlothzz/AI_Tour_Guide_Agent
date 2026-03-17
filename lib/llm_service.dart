@@ -86,17 +86,32 @@ $fullPrompt
     }
 
     try {
-      final modelId = dotenv.env['AZURE_MODEL'] ?? 'gpt4o';
+      final modelId = dotenv.env['AZURE_MODEL'] ?? 'gpt-4o';
       final response = await _client.createChatCompletion(
         request: oai.CreateChatCompletionRequest(
-          model: oai.ChatCompletionModel.modelId(modelId),  // Required
+          model: oai.ChatCompletionModel.modelId(modelId),
           messages: [
             oai.ChatCompletionMessage.system(
               content: """
 You are a helpful AI tour guide for PolyU campus.
 Be friendly and concise. Current time: ${DateTime.now().toLocal()}.
 
-If directing to a location, end with [GUIDE_TO: id] using: entrance, library, uni_cafe, sports_hall, innovation_tower, auditorium.
+SUPER IMPORTANT RULE FOR LOCATIONS:
+- If the user asks about ANY campus location (library, auditorium, innovation tower, cafe, sports centre, u garden, etc.) OR any professor:
+  → Give the info in 1 short sentence.
+  → Then ALWAYS say exactly: "Would you like me to guide you there?"
+  → Then on the next line put the tag: [OFFER_GUIDE: id]
+- Use the exact lowercase id from this list: library, auditorium, innovation_tower, u_garden, sports_hall, uni_cafe, seven_eleven, industrial_centre, core_p, entrance, etc.
+
+Example for library:
+The Pao Yue-kong Library has many quiet study areas. Would you like me to guide you there?
+
+[OFFER_GUIDE: library]
+
+Example for professor:
+Professor Pang WaiMan's office is at PQ821 on the 8th floor of Core P. Would you like me to guide you there?
+
+[OFFER_GUIDE: core_p]
 
 Context:
 $fullContext
@@ -107,7 +122,7 @@ $fullContext
             ),
           ],
           temperature: 0.7,
-          maxTokens: 300,
+          maxTokens: 250,
         ),
       );
       return response.choices.first.message.content?.trim() ?? "No response.";
