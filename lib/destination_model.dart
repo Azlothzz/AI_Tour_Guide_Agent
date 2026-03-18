@@ -91,24 +91,34 @@ class CampusLocation {
   }
 
   factory CampusLocation.fromMap(Map<String, dynamic> map) {
-    print('Parsing location ID: ${map['id'] ?? 'unknown'}');
-    print('Raw coordinates field: ${map['coordinates']}');
-    print('latitude type: ${map['coordinates']?['latitude']?.runtimeType}, value: ${map['coordinates']?['latitude']}');
-    print('longitude type: ${map['coordinates']?['longitude']?.runtimeType}, value: ${map['coordinates']?['longitude']}');
+    print('Parsing location ID: ${map['id'] ?? map['Id'] ?? 'unknown'}');
 
-    final coordsMap = map['coordinates'] as Map<String, dynamic>?;
+    // Support BOTH "coordinates" and "Coordinates" (Firestore Console often capitalises)
+    final coordsMap = (map['coordinates'] ?? map['Coordinates']) as Map<String, dynamic>?;
+
+    double lat = 0.0;
+    double lng = 0.0;
+
+    if (coordsMap != null) {
+      // Support both lowercase and Capital keys inside the map
+      final latKey = coordsMap['latitude'] ?? coordsMap['Latitude'];
+      final lngKey = coordsMap['longitude'] ?? coordsMap['Longitude'];
+
+      lat = double.tryParse(latKey?.toString() ?? '0') ?? 0.0;
+      lng = double.tryParse(lngKey?.toString() ?? '0') ?? 0.0;
+
+      print('✅ Parsed coordinates for ${map['id']}: Lat $lat, Lng $lng');
+    } else {
+      print('⚠️ WARNING: No coordinates map found for ${map['id'] ?? 'unknown'} → using (0,0)');
+    }
+
     return CampusLocation(
-      id: map['id'] ?? '',
-      name: map['name'] ?? '',
-      coordinates: coordsMap != null
-          ? LatLng(
-        double.tryParse(coordsMap['latitude']?.toString() ?? '0') ?? 0.0,
-        double.tryParse(coordsMap['longitude']?.toString() ?? '0') ?? 0.0,
-      )
-          : LatLng(0, 0),
-      category: map['category'] ?? '',
-      storyContent: map['storyContent'] ?? '',
-      imageUrl: map['imageUrl'] ?? '',
+      id: map['id'] ?? map['Id'] ?? 'unknown',
+      name: map['name'] ?? map['Name'] ?? '',
+      coordinates: LatLng(lat, lng),
+      category: map['category'] ?? map['Category'] ?? '',
+      storyContent: map['storyContent'] ?? map['StoryContent'] ?? map['storycontent'] ?? '',
+      imageUrl: map['imageUrl'] ?? map['ImageUrl'] ?? '',
       floors: [],  // Floors loaded separately
     );
   }
@@ -498,6 +508,14 @@ class CampusLocation {
       coordinates: LatLng(22.303675553804542, 114.1804083808579),
       category: 'Academic',
       storyContent: "Core P houses many academic offices and research labs. Perfect for meeting professors.",
+      imageUrl: "",
+    ),
+    CampusLocation(
+      id: 'core_h',
+      name: 'Core H',
+      coordinates: LatLng(22.3038, 114.1787),  // exact from Firebase
+      category: 'Academic',
+      storyContent: "Core H is an academic building housing various departments and offices, including Prof. NGAI Grace's office at HJ628 on 6/F.",
       imageUrl: "",
     ),
     CampusLocation(

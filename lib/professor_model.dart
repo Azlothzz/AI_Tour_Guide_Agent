@@ -28,10 +28,10 @@ class Professor {
       floor: "8/F",
     ),
     Professor(
-      name: "Prof. LEE Kam-pui Jonathan",
-      office: "W402d",
-      buildingId: "industrial_centre",
-      floor: "4/F",
+      name: "Prof. NGAI Grace",
+      office: "HJ628",
+      buildingId: "core_h",
+      floor: "6/F",
     ),
   ];
 }

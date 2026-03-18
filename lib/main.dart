@@ -27,6 +27,10 @@ import 'services/location_service.dart';
 import 'vision_service.dart';
 import 'echoes_service.dart';
 import 'echoes_wall_screen.dart';
+import 'weather_service.dart';
+import 'crowd_service.dart';
+import 'shuttle_service.dart';
+
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -129,6 +133,7 @@ class _MapScreenState extends State<MapScreen> {
   CampusLocation? _selectedDestination;   // ← NEW
   List<CampusLocation> _allLocations = []; // ← NEW (fixes "locations" error)
   Polyline? _routePolyline;
+  List<LatLng> _fullRoutePoints = [];
   Position? _currentPosition;
   bool _is3DMode = true;
   double _userHeading = 0.0;                    // ← NEW
@@ -169,6 +174,7 @@ class _MapScreenState extends State<MapScreen> {
       }
 
       _updateUserMarker();
+      _trimRouteToCurrentPosition(position);
 
       // ← SMART THROTTLE: only narrate every 15 seconds
       if (_lastNarrationTime == null ||
@@ -218,14 +224,24 @@ class _MapScreenState extends State<MapScreen> {
     try {
       Position position = await _mapService.getCurrentLocation();
       setState(() => _currentPosition = position);
+
       if (_mapController != null) {
         _mapController!.animateCamera(CameraUpdate.newCameraPosition(
           CameraPosition(target: LatLng(position.latitude, position.longitude), zoom: 17.0),
         ));
       }
+
       if (_userLocationIcon != null) {
         _updateUserMarker();
       }
+
+      // ←←← FORCE TRIM ON MANUAL LOCATION CHANGE (emulator fix)
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (_currentPosition != null) {
+          _trimRouteToCurrentPosition(_currentPosition!);
+        }
+      });
+
     } catch (e) {
       debugPrint('Error: $e');
     }
@@ -252,6 +268,7 @@ class _MapScreenState extends State<MapScreen> {
 
       'core_p': [LatLng(22.303675553804542, 114.1804083808579)],   // same as above
       'core_a': [LatLng(22.30420, 114.17980)],
+      'core_h': [LatLng(22.303861803366726, 114.17870955577114)],
     };
 
     final polyline = await _mapService.getRoutePolyline(
@@ -260,11 +277,12 @@ class _MapScreenState extends State<MapScreen> {
       waypoints: waypointMap[location.id] ?? null,
     );
 
-    if (sessionId != _activeSessionId) return;
+    if (polyline != null) {
+      _fullRoutePoints = polyline.points;           // ← SAVE FULL ROUTE (NEW)
+      setState(() => _routePolyline = polyline);
+    }
 
-    setState(() {
-      _routePolyline = polyline;
-    });
+    if (sessionId != _activeSessionId) return;
 
     _triggerProactiveNarrative(sessionId);
   }
@@ -344,80 +362,85 @@ class _MapScreenState extends State<MapScreen> {
                         final fullContext = await _narratorService.getFullContext(_currentPosition!);
                         String rawResponse = await _llmService.getLLMResponse(userInput, fullContext);
 
-                        final offerMatch = RegExp(r'\[OFFER_GUIDE:\s*([a-zA-Z0-9_]+)\]').firstMatch(rawResponse);
+                        final offerMatch = RegExp(
+                          r'\[OFFER_GUIDE:\s*([a-zA-Z0-9_]+)\]',
+                          caseSensitive: false,
+                        ).firstMatch(rawResponse);
+
                         String? locationId = offerMatch?.group(1)?.trim();
 
                         String cleanResponse = rawResponse
-                            .replaceAll(RegExp(r'\[OFFER_GUIDE:\s*[a-zA-Z0-9_]+\]'), '')
+                            .replaceAll(
+                          RegExp(r'\[OFFER_GUIDE:\s*[a-zA-Z0-9_]+\]', caseSensitive: false),
+                          '',
+                        )
                             .trim();
 
+                        final lower = cleanResponse.toLowerCase();
+
+                        // Professor detection
+                        final profMatch = RegExp(
+                          r"(?:Professor|Prof\.?)\s+([A-Za-z\s]+?)(?:'s office| is located| on the)",
+                          caseSensitive: false,
+                        ).firstMatch(cleanResponse);
+
+                        bool isProfessor = profMatch != null;
+
+                        // ==================== PROFESSOR FALLBACK (Ngai Grace fix) ====================
+                        if (locationId == null && profMatch != null) {
+                          final capturedName = profMatch.group(1)!.trim().toLowerCase();
+                          if (capturedName.contains('ngai') || capturedName.contains('grace')) {
+                            locationId = 'core_h';
+                          } else if (capturedName.contains('pang') ||
+                              capturedName.contains('waiman') ||
+                              capturedName.contains('aiman')) {
+                            locationId = 'core_p';
+                          }
+                        }
+                        // ==================== END PROFESSOR FALLBACK ====================
+
                         if (sessionId == _activeSessionId && mounted) {
-                          // ==================== SEPARATED LOGIC (Landmarks vs Professors) ====================
-                          final lower = cleanResponse.toLowerCase();
-
-                          // 1. Check if this is a professor reply
-                          final profMatch = RegExp(
-                            r"(?:Professor|Prof\.?)\s+([A-Za-z\s]+?)(?:'s office| is located| on the)",
-                            caseSensitive: false,
-                          ).firstMatch(cleanResponse);
-
-                          bool isProfessor = profMatch != null;
-
                           if (isProfessor) {
-                            // Professors: speak normally
                             setState(() => _currentNarrative = cleanResponse);
                             _speak(cleanResponse);
                             _lastSpokenNarrative = cleanResponse;
                           }
-                          // Else: any landmark → completely silent (no text, no voice)
-                          // ================================================================================
 
-                          // Get location ID (robust fallback for "Library", "library", "auditorium", etc.)
-                          if (locationId == null) {
-                            for (var loc in _allLocations) {
-                              if (loc.id == 'default') continue;
-                              final locLower = loc.id.toLowerCase();
-                              final nameLower = loc.name.toLowerCase();
-                              if (lower.contains(locLower) ||
-                                  lower.contains(nameLower) ||
-                                  (loc.id == 'library' && lower.contains('library')) ||
-                                  (loc.id == 'library' && lower.contains('pao'))) {
-                                locationId = loc.id;
-                                break;
-                              }
-                            }
-                          }
-
+                          // ==================== SAFE LOCATION LOOKUP (no more null error) ====================
                           if (locationId != null) {
-                            final location = _allLocations.firstWhereOrNull((loc) =>
-                            loc.id == locationId ||
-                                loc.id.contains(locationId!) ||
-                                loc.name.toLowerCase().contains(locationId.toLowerCase())
-                            );
+                            final String idLower = locationId.toLowerCase();   // ← non-nullable local
+
+                            var location = _allLocations.firstWhereOrNull((loc) =>
+                            loc.id.toLowerCase() == idLower ||
+                                loc.id.toLowerCase().contains(idLower) ||
+                                loc.name.toLowerCase().contains(idLower) ||
+                                idLower.contains(loc.id.toLowerCase()));
+
+                            // Extra safety for "core h" / "core p"
+                            if (location == null && idLower.contains('core')) {
+                              location = _allLocations.firstWhereOrNull((loc) =>
+                              loc.name.toLowerCase().contains('core h') ||
+                                  loc.name.toLowerCase().contains('core p'));
+                            }
 
                             if (location != null) {
-                              setState(() => _selectedDestinationId = location.id);
+                              setState(() => _selectedDestinationId = location!.id);
 
                               _mapController?.animateCamera(
                                 CameraUpdate.newLatLng(location.coordinates),
                               );
 
-                              // ✅ IMPORTANT: differentiate professor vs landmark
                               if (isProfessor) {
-                                // Show professor name in popup
                                 _showGuideConfirmation(location, cleanResponse);
-
-                                // ALSO speak + show text (you lost this before!)
                                 setState(() => _currentNarrative = cleanResponse);
                                 _speak(cleanResponse);
                                 _lastSpokenNarrative = cleanResponse;
-
                               } else {
-                                // Landmarks: silent + popup only (your intended behavior)
                                 _showGuideConfirmation(location, cleanResponse);
                               }
                             }
                           }
+                          // ==================== END SAFE LOOKUP ====================
                         }
                       }
                     },
@@ -594,6 +617,222 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  void _showMoreFeaturesSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'More Features',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 20),
+
+            // Weather (kept as card)
+            FutureBuilder<Map<String, dynamic>>(
+              future: WeatherService().getCurrentWeather(),
+              builder: (context, snapshot) {
+                final weather = snapshot.data ?? {'temperature': 27, 'condition': 'Partly Cloudy'};
+                return Card(
+                  elevation: 3,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: ListTile(
+                    leading: const Icon(Icons.wb_sunny, color: Colors.orange, size: 36),
+                    title: Text('${weather['temperature']}°C • ${weather['condition']}'),
+                    subtitle: const Text('Hong Kong (PolyU Campus)'),
+                    trailing: const Icon(Icons.refresh, color: Colors.grey),
+                    onTap: () => setState(() {}),
+                  ),
+                );
+              },
+            ),
+
+            const SizedBox(height: 12),
+
+            // === CROWD LEVELS BUTTON ===
+            Card(
+              elevation: 3,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: ListTile(
+                leading: const Icon(Icons.people, color: Colors.purple, size: 32),
+                title: const Text('Crowd Levels Now'),
+                subtitle: const Text('See how busy each place is'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(context);           // close current sheet
+                  _showCrowdLevelsSheet();          // open dedicated crowd sheet
+                },
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // === CAMPUS SHUTTLE BUS BUTTON ===
+            Card(
+              elevation: 3,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: ListTile(
+                leading: const Icon(Icons.directions_bus, color: Colors.blue, size: 32),
+                title: const Text('Campus Shuttle Buses'),
+                subtitle: const Text('Live departure times'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showShuttleTimesSheet();
+                },
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Echoes Wall + Profile
+            Row(
+              children: [
+                Expanded(
+                  child: Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.chat_bubble_outline, color: Colors.red),
+                      title: const Text('Echoes Wall'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => const EchoesWallScreen()));
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.person, color: Colors.red),
+                      title: const Text('Profile'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileSettingsScreen()));
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+// Helper for crowd rows
+  // New: Dedicated Crowd Levels Screen
+  void _showCrowdLevelsSheet() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Crowd Levels Now', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            StreamBuilder<Map<String, String>>(
+              stream: CrowdService().getAllCrowdLevels(),
+              builder: (context, snapshot) {
+                final data = snapshot.data ?? {};
+                return Column(
+                  children: [
+                    _buildCrowdRow('Library', data['library'] ?? 'Low'),
+                    _buildCrowdRow('U Garden', data['u_garden'] ?? 'Low'),
+                    _buildCrowdRow('7-Eleven', data['seven_eleven'] ?? 'Low'),
+                    _buildCrowdRow('Innovation Tower', data['innovation_tower'] ?? 'Low'),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+// New: Dedicated Shuttle Times Screen
+  void _showShuttleTimesSheet() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Campus Shuttle Buses', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            StreamBuilder<Map<String, dynamic>>(
+              stream: ShuttleService().getLiveShuttles(),
+              builder: (context, snapshot) {
+                final shuttles = snapshot.data ?? {};
+                return Column(
+                  children: shuttles.entries.map((entry) {
+                    final data = entry.value as Map;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(data['name'], style: const TextStyle(fontSize: 16))),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(data['nextIn'], style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+                              Text(data['frequency'], style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Helper for crowd rows (used in the dedicated crowd sheet)
+  Widget _buildCrowdRow(String place, String level) {
+    Color color = Colors.green;
+    if (level == 'Medium') color = Colors.orange;
+    if (level == 'High') color = Colors.red;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Text(place, style: const TextStyle(fontSize: 15)),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              level,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<CampusLocation?> _getCurrentEchoTarget() async {
     if (_selectedDestination != null) {
       return _selectedDestination;           // use selected destination first
@@ -642,6 +881,39 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Map<String, BitmapDescriptor> _customMarkerIcons = {};
+
+  void _trimRouteToCurrentPosition(Position current) {
+    if (_fullRoutePoints.length < 2 || _routePolyline == null) return;
+
+    double minDistance = double.infinity;
+    int closestIndex = 0;
+
+    for (int i = 0; i < _fullRoutePoints.length; i++) {
+      final dist = Geolocator.distanceBetween(
+        current.latitude,
+        current.longitude,
+        _fullRoutePoints[i].latitude,
+        _fullRoutePoints[i].longitude,
+      );
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIndex = i;
+      }
+    }
+
+    // Keep only the path ahead of you
+    final remainingPoints = _fullRoutePoints.sublist(closestIndex);
+
+    setState(() {
+      _routePolyline = Polyline(
+        polylineId: const PolylineId('route_path'),
+        points: remainingPoints,
+        color: Colors.blue,
+        width: 6,
+      );
+      _fullRoutePoints = remainingPoints;   // update saved route
+    });
+  }
 
   Future<void> _loadCustomMarkerIcons() async {
     final locations = await _locationsFuture;
@@ -779,7 +1051,17 @@ class _MapScreenState extends State<MapScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PolyU AI Tour Guide'),
+        title: const Text(
+          'PolyU AI Tour Guide',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
+        titleSpacing: 12,                    // ← pulls title closer to left
+        centerTitle: false,
+        toolbarHeight: 56,
         actions: [
           // ← NEW: Vision camera moved here (top-right)
           IconButton(
@@ -789,10 +1071,7 @@ class _MapScreenState extends State<MapScreen> {
               final location = await _visionService.scanLandmark(_allLocations, context);
               if (location != null) {
                 _onDestinationSelected(location);
-
-                Future.delayed(const Duration(milliseconds: 800), () {
-                  if (mounted) _showLeaveEchoSheet(location);
-                });
+                // No more automatic Echo popup
               }
             },
           ),
@@ -812,16 +1091,6 @@ class _MapScreenState extends State<MapScreen> {
             },
           ),
 
-          IconButton(
-            icon: const Icon(Icons.chat_bubble_outline, color: Colors.white, size: 28),
-            tooltip: 'Echoes Wall',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const EchoesWallScreen()),
-              );
-            },
-          ),
           // Original settings button
           IconButton(
             icon: const Icon(Icons.settings),
@@ -962,9 +1231,9 @@ class _MapScreenState extends State<MapScreen> {
       ),
       floatingActionButton: Stack(
         children: [
-          // 1. Big "Ask the Guide" — stays at bottom center (unchanged)
+          // Ask the Guide (center bottom)
           Positioned(
-            bottom: 28,                     // ← raised from 20 to 80 (perfect gap under dropdown)
+            bottom: 28,
             left: 0,
             right: 0,
             child: Center(
@@ -972,33 +1241,45 @@ class _MapScreenState extends State<MapScreen> {
                 heroTag: "narrator",
                 onPressed: _showChatDialog,
                 backgroundColor: Colors.redAccent,
-                elevation: 6,               // ← nicer shadow
+                elevation: 6,
                 label: const Text('Ask the Guide'),
                 icon: const Icon(Icons.mic, color: Colors.white),
               ),
             ),
           ),
 
-          // 2. Right column — now MUCH cleaner and higher up
+          // Right column - now symmetric with Hamburger on top
           Positioned(
-            bottom: 180,           // ← raised from 100 to 180 (big breathing room)
+            bottom: 160,           // adjusted slightly for better spacing
             right: 16,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                // My Location button
+                // NEW: Hamburger Menu (top of column)
+                FloatingActionButton.small(
+                  heroTag: "hamburger",
+                  onPressed: _showMoreFeaturesSheet,
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.red,
+                  elevation: 4,
+                  child: const Icon(Icons.menu, size: 26),
+                ),
+
+                const SizedBox(height: 16),
+
+                // My Location
                 FloatingActionButton.small(
                   heroTag: "location",
                   onPressed: _goToCurrentLocation,
                   backgroundColor: Colors.white,
                   foregroundColor: Colors.red,
-                  elevation: 4,                    // ← subtle shadow for polish
+                  elevation: 4,
                   child: const Icon(Icons.my_location),
                 ),
 
-                const SizedBox(height: 24),        // ← increased from 12 to 24 (more space)
+                const SizedBox(height: 16),
 
-                // 3D / 2D toggle button
+                // 3D / 2D Toggle
                 FloatingActionButton.small(
                   heroTag: "toggle3d",
                   onPressed: () {
