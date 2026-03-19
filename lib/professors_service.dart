@@ -7,10 +7,13 @@ class ProfessorsService {
   Future<List<Professor>> fetchAllProfessors() async {
     try {
       final snapshot = await _firestore.collection('professors').get();
+      print('✅ Firebase SUCCESS: Loaded ${snapshot.docs.length} professors');
+
       return snapshot.docs.map((doc) => Professor.fromMap(doc.data())).toList();
     } catch (e) {
-      print('Firestore professors failed → using hardcoded');
-      return Professor.polyUProfessors;
+      print('⚠️ Firebase professors failed → using hardcoded professors');
+      print('Error: $e');
+      return Professor.polyUProfessors;   // ← keeps your safety net
     }
   }
 }

@@ -13,10 +13,10 @@ class Professor {
 
   factory Professor.fromMap(Map<String, dynamic> map) {
     return Professor(
-      name: map['name'] ?? '',
-      office: map['office'] ?? '',
-      buildingId: map['buildingId'] ?? '',
-      floor: map['floor'] ?? '',
+      name: (map['name'] ?? map['Name'] ?? map['profName'] ?? '').toString().trim(),
+      office: map['office'] ?? map['Office'] ?? '',
+      buildingId: map['buildingId'] ?? map['BuildingId'] ?? '',
+      floor: map['floor'] ?? map['Floor'] ?? '',
     );
   }
 

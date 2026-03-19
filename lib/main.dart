@@ -178,7 +178,7 @@ class _MapScreenState extends State<MapScreen> {
 
       // ← SMART THROTTLE: only narrate every 15 seconds
       if (_lastNarrationTime == null ||
-          DateTime.now().difference(_lastNarrationTime!) >= const Duration(seconds: 15)) {
+          DateTime.now().difference(_lastNarrationTime!) >= const Duration(minutes: 3)) {
         _updateNarrative();
         _lastNarrationTime = DateTime.now();
       }
@@ -267,7 +267,6 @@ class _MapScreenState extends State<MapScreen> {
       'industrial_centre':     [LatLng(22.305526530200126, 114.18062745801605)],
 
       'core_p': [LatLng(22.303675553804542, 114.1804083808579)],   // same as above
-      'core_a': [LatLng(22.30420, 114.17980)],
       'core_h': [LatLng(22.303861803366726, 114.17870955577114)],
     };
 
@@ -362,6 +361,7 @@ class _MapScreenState extends State<MapScreen> {
                         final fullContext = await _narratorService.getFullContext(_currentPosition!);
                         String rawResponse = await _llmService.getLLMResponse(userInput, fullContext);
 
+                        // main.dart → inside _showChatDialog(), in the "Send" button onPressed
                         final offerMatch = RegExp(
                           r'\[OFFER_GUIDE:\s*([a-zA-Z0-9_]+)\]',
                           caseSensitive: false,
@@ -376,9 +376,7 @@ class _MapScreenState extends State<MapScreen> {
                         )
                             .trim();
 
-                        final lower = cleanResponse.toLowerCase();
-
-                        // Professor detection
+// Professor detection (kept for safety)
                         final profMatch = RegExp(
                           r"(?:Professor|Prof\.?)\s+([A-Za-z\s]+?)(?:'s office| is located| on the)",
                           caseSensitive: false,
@@ -386,61 +384,37 @@ class _MapScreenState extends State<MapScreen> {
 
                         bool isProfessor = profMatch != null;
 
-                        // ==================== PROFESSOR FALLBACK (Ngai Grace fix) ====================
-                        if (locationId == null && profMatch != null) {
-                          final capturedName = profMatch.group(1)!.trim().toLowerCase();
-                          if (capturedName.contains('ngai') || capturedName.contains('grace')) {
-                            locationId = 'core_h';
-                          } else if (capturedName.contains('pang') ||
-                              capturedName.contains('waiman') ||
-                              capturedName.contains('aiman')) {
-                            locationId = 'core_p';
-                          }
-                        }
-                        // ==================== END PROFESSOR FALLBACK ====================
+// ==================== SAFE LOCATION LOOKUP ====================
+                        if (locationId != null) {
+                          final String idLower = locationId.toLowerCase().trim();
 
-                        if (sessionId == _activeSessionId && mounted) {
-                          if (isProfessor) {
+                          var location = _allLocations.firstWhereOrNull((loc) =>
+                          loc.id.toLowerCase() == idLower ||
+                              loc.name.toLowerCase().contains(idLower) ||
+                              idLower.contains(loc.id.toLowerCase()) ||
+                              loc.name.toLowerCase() == idLower);
+
+                          // Extra safety for common names
+                          if (location == null) {
+                            if (idLower.contains('core h') || idLower.contains('ngai') || idLower.contains('grace')) {
+                              location = _allLocations.firstWhereOrNull((l) => l.id == 'core_h');
+                            } else if (idLower.contains('core p') || idLower.contains('pang') || idLower.contains('waiman')) {
+                              location = _allLocations.firstWhereOrNull((l) => l.id == 'core_p');
+                            } else if (idLower.contains('indust')) {
+                              location = _allLocations.firstWhereOrNull((l) => l.id == 'industrial_centre');
+                            } else if (idLower.contains('auditorium') || idLower.contains('aud')) {
+                              location = _allLocations.firstWhereOrNull((l) => l.id == 'auditorium');
+                            }
+                          }
+
+                          if (location != null && mounted) {
                             setState(() => _currentNarrative = cleanResponse);
                             _speak(cleanResponse);
                             _lastSpokenNarrative = cleanResponse;
+
+                            // ←←← ALWAYS show the guide panel for any location
+                            _showGuideConfirmation(location, cleanResponse);
                           }
-
-                          // ==================== SAFE LOCATION LOOKUP (no more null error) ====================
-                          if (locationId != null) {
-                            final String idLower = locationId.toLowerCase();   // ← non-nullable local
-
-                            var location = _allLocations.firstWhereOrNull((loc) =>
-                            loc.id.toLowerCase() == idLower ||
-                                loc.id.toLowerCase().contains(idLower) ||
-                                loc.name.toLowerCase().contains(idLower) ||
-                                idLower.contains(loc.id.toLowerCase()));
-
-                            // Extra safety for "core h" / "core p"
-                            if (location == null && idLower.contains('core')) {
-                              location = _allLocations.firstWhereOrNull((loc) =>
-                              loc.name.toLowerCase().contains('core h') ||
-                                  loc.name.toLowerCase().contains('core p'));
-                            }
-
-                            if (location != null) {
-                              setState(() => _selectedDestinationId = location!.id);
-
-                              _mapController?.animateCamera(
-                                CameraUpdate.newLatLng(location.coordinates),
-                              );
-
-                              if (isProfessor) {
-                                _showGuideConfirmation(location, cleanResponse);
-                                setState(() => _currentNarrative = cleanResponse);
-                                _speak(cleanResponse);
-                                _lastSpokenNarrative = cleanResponse;
-                              } else {
-                                _showGuideConfirmation(location, cleanResponse);
-                              }
-                            }
-                          }
-                          // ==================== END SAFE LOOKUP ====================
                         }
                       }
                     },
@@ -528,30 +502,30 @@ class _MapScreenState extends State<MapScreen> {
     ).firstMatch(cleanResponse);
 
     if (profMatch != null && profMatch.group(1) != null) {
-    displayName = "Prof. ${profMatch.group(1)!.trim()}";
+      displayName = "Prof. ${profMatch.group(1)!.trim()}";
     }
 
     showDialog(
-    context: context,
-    builder: (context) => AlertDialog(
-    title: const Text('Guide You There?'),
-    content: Text('Do you want me to guide you to $displayName?'),
-    actions: [
-    TextButton(
-    onPressed: () => Navigator.pop(context),
-    child: const Text('No'),
-    ),
-    TextButton(
-    onPressed: () {
-    Navigator.pop(context);
-    _onDestinationSelected(location);
-    },
-    child: const Text('Yes'),
-    ),
-    ],
-    ),
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Guide You There?'),
+        content: Text('Do you want me to guide you to $displayName?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _onDestinationSelected(location);
+            },
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
     );
-    }
+  }
 
   void _showLeaveEchoSheet(CampusLocation location) {
     final controller = TextEditingController();
@@ -1066,12 +1040,13 @@ class _MapScreenState extends State<MapScreen> {
           // ← NEW: Vision camera moved here (top-right)
           IconButton(
             icon: const Icon(Icons.camera_alt, color: Colors.white, size: 28),
-            tooltip: 'Scan Landmark',
+            tooltip: 'AI Vision Scan (GPT-4o)',
             onPressed: () async {
-              final location = await _visionService.scanLandmark(_allLocations, context);
-              if (location != null) {
-                _onDestinationSelected(location);
-                // No more automatic Echo popup
+              final narration = await _visionService.scanLandmark(context);
+              if (narration != null) {
+                setState(() => _currentNarrative = narration);
+                _speak(narration);
+                _lastSpokenNarrative = narration;
               }
             },
           ),

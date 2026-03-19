@@ -124,9 +124,9 @@ class NarratorService {
 
   Future<String> _getProfessorContext() async {
     final professors = await _professorsService.fetchAllProfessors();
-    String context = "Professors & Offices:\n";
+    String context = "=== PROFESSORS & OFFICES (use these exact names and buildingIds) ===\n";
     for (var p in professors) {
-      context += "- ${p.name}: Office ${p.office} (${p.floor}) in ${p.buildingId}\n";
+      context += "- Professor ${p.name}: Office ${p.office} (${p.floor}) in building ${p.buildingId}\n";
     }
     return context;
   }
@@ -178,21 +178,33 @@ class NarratorService {
   /// ==================== END UPDATED ====================
 
   Future<String> getFullContext(Position currentPosition) async {
-    // (unchanged - kept for chat)
     List<String> userPreferences = ['Academic', 'Dining'];
     try {
       userPreferences = await _profileService.getPreferences();
     } catch (e) {
-      debugPrint("Failed to load preferences for chat context: $e");
+      debugPrint("Failed to load preferences: $e");
     }
 
-    final staticContext = await _getStaticContext(currentPosition);
+    // === NEW: Load ALL locations (not just nearby) ===
+    final allLocations = await _locationService.getAllLocations();
+
+    String locationsSummary = "=== ALL CAMPUS LOCATIONS (use exact ID) ===\n";
+    for (var loc in allLocations) {
+      if (loc.id != 'default') {
+        locationsSummary += "- ${loc.name} (ID: ${loc.id}) – Category: ${loc.category}\n";
+      }
+    }
+
+    final staticContext = await _getStaticContext(currentPosition);   // keep nearby for proactive narration
     final dynamicContext = await _getDynamicContext(userPreferences);
     final professorContext = await _getProfessorContext();
+    print('🔍 Professors sent to LLM:\n$professorContext');
 
     return """
-User location: ${currentPosition.latitude.toStringAsFixed(4)}, ${currentPosition.longitude.toStringAsFixed(4)}.
-User interests: ${userPreferences.join(', ')}.
+Current GPS: ${currentPosition.latitude.toStringAsFixed(4)}, ${currentPosition.longitude.toStringAsFixed(4)}
+User interests: ${userPreferences.join(', ')}
+
+$locationsSummary
 
 $staticContext
 
