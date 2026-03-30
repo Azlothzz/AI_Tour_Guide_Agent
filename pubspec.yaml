@@ -75,6 +75,7 @@ flutter:
     - .env
     - assets/
     - assets/markers/
+    - assets/dishes/
     - assets/map_style_polyu.json
 
   # To add assets to your application, add an assets section, like this:

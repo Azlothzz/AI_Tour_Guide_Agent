@@ -30,6 +30,8 @@ import 'echoes_wall_screen.dart';
 import 'weather_service.dart';
 import 'crowd_service.dart';
 import 'shuttle_service.dart';
+import 'facilities_screen.dart';
+import 'settings_screen.dart';
 
 
 Future<void> main() async {
@@ -1069,11 +1071,12 @@ class _MapScreenState extends State<MapScreen> {
           // Original settings button
           IconButton(
             icon: const Icon(Icons.settings),
+            tooltip: 'Settings',
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const ProfileSettingsScreen()),
-              ).then((_) => _updateNarrative());
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              );
             },
           ),
         ],
@@ -1255,18 +1258,21 @@ class _MapScreenState extends State<MapScreen> {
                 const SizedBox(height: 16),
 
                 // 3D / 2D Toggle
+                // NEW FACILITIES BUTTON
                 FloatingActionButton.small(
-                  heroTag: "toggle3d",
+                  heroTag: "facilities",
                   onPressed: () {
-                    setState(() => _is3DMode = !_is3DMode);
-                    _goToCurrentLocation();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const FacilitiesScreen(),
+                      ),
+                    );
                   },
-                  backgroundColor: _is3DMode ? Colors.deepPurple : Colors.grey[700],
+                  backgroundColor: Colors.orange,
                   elevation: 4,
-                  child: Icon(
-                    _is3DMode ? Icons.view_in_ar : Icons.map,
-                    color: Colors.white,
-                  ),
+                  tooltip: 'Campus Facilities',
+                  child: const Icon(Icons.store, color: Colors.white, size: 26),
                 ),
               ],
             ),

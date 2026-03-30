@@ -9,7 +9,7 @@ class LandmarkDetailBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasIndoor = location.floors.isNotEmpty;  // ← Check for indoor data
+    final hasIndoor = location.floors.isNotEmpty;
 
     return Container(
       decoration: const BoxDecoration(
@@ -73,6 +73,14 @@ class LandmarkDetailBottomSheet extends StatelessWidget {
                 location.storyContent,
                 style: const TextStyle(fontSize: 16, height: 1.5),
               ),
+
+              // ← NEW MENU SUMMARY SECTION (exactly as you requested)
+              if (location.menuSummary != null && location.menuSummary!.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text('📋 Today\'s Popular Items', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text(location.menuSummary!, style: const TextStyle(fontSize: 15)),
+              ],
+
               const SizedBox(height: 24),
 
               Row(
@@ -103,7 +111,7 @@ class LandmarkDetailBottomSheet extends StatelessWidget {
                 ],
               ),
 
-              // ← NEW: Indoor Guide Button (only if floors exist)
+              // Indoor Guide Button (only if floors exist)
               if (hasIndoor)
                 const SizedBox(height: 16),
               if (hasIndoor)

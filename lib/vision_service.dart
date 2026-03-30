@@ -42,7 +42,7 @@ class VisionService {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('AI Vision Scan'),
-        content: const Text('📸 Camera = best accuracy\n🖼️ Gallery = quick testing'),
+        content: const Text('📸 Camera \n🖼️ Gallery'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, ImageSource.camera), child: const Text('📸 Camera')),
           TextButton(onPressed: () => Navigator.pop(ctx, ImageSource.gallery), child: const Text('🖼️ Gallery')),

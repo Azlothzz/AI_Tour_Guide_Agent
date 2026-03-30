@@ -38,7 +38,7 @@
         <!-- MOVE API KEY HERE (inside <application>) -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyDqLSEp_Iw5eB5AJWLmIaGYeDtQFnYttOc"/>
+            android:value="AIzaSyD1VIYvlU4vqQdwQXezZfrohjtRg21wxfU"/>
 
         <meta-data
             android:name="flutterEmbedding"

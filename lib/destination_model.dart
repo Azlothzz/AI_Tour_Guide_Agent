@@ -58,7 +58,7 @@ class Floor {
   }
 }
 
-/// Updated CampusLocation with indoor support
+/// Updated CampusLocation with indoor support + menuSummary for Facilities screen
 class CampusLocation {
   final String id;
   final String name;
@@ -67,6 +67,9 @@ class CampusLocation {
   final String storyContent;
   final String imageUrl;
   final List<Floor> floors;
+  final String? menuSummary;          // ← NEW: for canteens & facilities screen
+  final List<String> dishImageUrls;
+  final String blockLocation;
 
   const CampusLocation({
     required this.id,
@@ -76,9 +79,17 @@ class CampusLocation {
     required this.storyContent,
     required this.imageUrl,
     this.floors = const [],
+    this.menuSummary,                 // ← NEW
+    this.dishImageUrls = const [],
+    this.blockLocation = '',
   });
 
-  CampusLocation copyWith({List<Floor>? floors}) {
+  CampusLocation copyWith({
+    List<Floor>? floors,
+    String? menuSummary,              // ← NEW
+    List<String>? dishImageUrls,
+    String? blockLocation,
+  }) {
     return CampusLocation(
       id: id,
       name: name,
@@ -87,6 +98,9 @@ class CampusLocation {
       storyContent: storyContent,
       imageUrl: imageUrl,
       floors: floors ?? this.floors,
+      menuSummary: menuSummary ?? this.menuSummary,   // ← NEW
+      dishImageUrls: dishImageUrls ?? this.dishImageUrls,
+      blockLocation: blockLocation ?? this.blockLocation,
     );
   }
 
@@ -120,6 +134,9 @@ class CampusLocation {
       storyContent: map['storyContent'] ?? map['StoryContent'] ?? map['storycontent'] ?? '',
       imageUrl: map['imageUrl'] ?? map['ImageUrl'] ?? '',
       floors: [],  // Floors loaded separately
+      menuSummary: map['menuSummary'] ?? '',   // ← NEW
+      dishImageUrls: List<String>.from(map['dishImageUrls'] ?? []),
+      blockLocation: map['blockLocation'] ?? '',
     );
   }
 
@@ -268,14 +285,6 @@ class CampusLocation {
       ],
     ),
     CampusLocation(
-      id: 'u_garden',
-      name: 'U Garden',
-      coordinates: LatLng(22.302837, 114.179484),
-      category: 'Dining',
-      storyContent: "The largest dining facility on campus, famous for its inexpensive Cantonese cuisine.",
-      imageUrl: "https://pbs.twimg.com/media/GgwnVIabIAAlmzF.jpg",
-    ),
-    CampusLocation(
       id: 'sports_hall',
       name: 'Sports Center',
       coordinates: LatLng(22.305332, 114.179998),
@@ -298,14 +307,6 @@ class CampusLocation {
       category: 'Events',
       storyContent: "A multi-purpose venue with a seating capacity of over 1,000. It is a landmark for cultural activities at PolyU and is known for its classic red-brick architecture and semi-circular design.",
       imageUrl: "https://fpf.ccidahk.gov.hk/common/images/location/00813/00813f.jpg", // Note: This is for a similar theater; replace if needed with a more accurate search
-    ),
-    CampusLocation(
-      id: 'vs_canteen',
-      name: 'VS Canteen',
-      coordinates: LatLng(22.3047, 114.1790),
-      category: 'Dining',
-      storyContent: "A popular student canteen in V block offering quick meals and snacks for busy days.",
-      imageUrl: "https://hongkongfp.com/wp-content/uploads/2019/11/DSC04695.jpg",
     ),
     CampusLocation(
       id: 'seven_eleven',
@@ -491,14 +492,6 @@ class CampusLocation {
         ),
       ],
     ),
-    CampusLocation(
-      id: 's_canteen',
-      name: 'S Canteen',
-      coordinates: LatLng(22.3049, 114.1799),
-      category: 'Dining',
-      storyContent: "Student canteen in S block providing affordable local and international food options.",
-      imageUrl: "https://hongkongfp.com/wp-content/uploads/2019/11/DSC04695.jpg",
-    ),
 
 
 
@@ -525,6 +518,77 @@ class CampusLocation {
       category: 'Academic',
       storyContent: "Core Q academic building.",
       imageUrl: "",
+    ),
+
+    CampusLocation(
+      id: 'u_garden',
+      name: 'U Garden',
+      coordinates: LatLng(22.302837, 114.179484),
+      category: 'Dining',
+      storyContent: "The largest dining facility on campus, famous for its inexpensive Cantonese cuisine.",
+      imageUrl: "https://pbs.twimg.com/media/GgwnVIabIAAlmzF.jpg", // keep your current main photo
+      menuSummary: "Popular items: Cantonese BBQ Pork Rice (\$38), Lemon Tea (\$12), Fried Noodles (\$35). Open 7:30am–8pm.",
+      dishImageUrls: [
+        "assets/dishes/chasiu.jpg",
+        "assets/dishes/milktea.jpg",
+        "assets/dishes/friednoodles.jpg",
+      ],
+      blockLocation: "U Block",
+    ),
+
+    // Do the same for VS Canteen and S Canteen (copy the dishImageUrls block)
+
+    CampusLocation(
+      id: 'vs_canteen',
+      name: 'VS Canteen',
+      coordinates: LatLng(22.3047, 114.1790),
+      category: 'Dining',
+      storyContent: "A popular student canteen in V block offering quick meals and snacks for busy days.",
+      imageUrl: "https://hongkongfp.com/wp-content/uploads/2019/11/DSC04695.jpg",
+      menuSummary: "Today's specials: Baked Pork Chop Rice (\$45), Chicken Wings (\$28), Milk Tea (\$18). Open 8am–8pm.",
+      dishImageUrls: [
+        "assets/dishes/chickenrice.jpg",
+        "assets/dishes/icetea.jpg",
+        "assets/dishes/beefcurry.jpg",
+      ],
+      blockLocation: "V Block",
+    ),
+
+    CampusLocation(
+      id: 's_canteen',
+      name: 'S Canteen',
+      coordinates: LatLng(22.3049, 114.1799),
+      category: 'Dining',
+      storyContent: "Student canteen in S block providing affordable local and international food options.",
+      imageUrl: "https://pbs.twimg.com/media/F_nBn53agAA3yzE.jpg",
+      menuSummary: "Popular items: Japanese Curry (\$42), Thai Green Curry (\$48), Fresh Juice (\$22). Open 7am–9pm.",
+      dishImageUrls: [
+        "assets/dishes/hotpot.jpg",
+        "assets/dishes/burger.jpg",
+        "assets/dishes/buffet.jpg",
+      ],
+      blockLocation: "S Block",
+    ),
+
+    CampusLocation(
+      id: 'hsbc',
+      name: 'HSBC Bank',
+      coordinates: LatLng(22.3045, 114.1792),
+      category: 'Bank',
+      storyContent: "Full HSBC branch with ATM, counter service and foreign exchange right on campus.",
+      imageUrl: "https://www.hsbc.com.hk/content/dam/hsbc/hk/images/branch/branch-polyu.jpg",
+      menuSummary: null,
+      blockLocation: "V Block",
+    ),
+    CampusLocation(
+      id: 'bank_of_china',
+      name: 'Bank of China',
+      coordinates: LatLng(22.3038, 114.1795),
+      category: 'Bank',
+      storyContent: "Bank of China with 24/7 ATM and foreign exchange services.",
+      imageUrl: "",
+      menuSummary: null,
+      blockLocation: "V Block",
     ),
   ];
 }
