@@ -1,9 +1,8 @@
 platform :ios, '15.0'
 
-# Disable CocoaPods analytics (speeds up build)
+# Disable CocoaPods analytics (makes build faster)
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
-# Flutter plugins are automatically added here
 flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
 
 target 'Runner' do
