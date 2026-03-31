@@ -13,11 +13,22 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Flutter (newer version)
+      - name: Setup Flutter (2026 stable - Dart 3.11+)
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.29.0'      # ← This supports Dart 3.9+
+          flutter-version: '3.41.6'           # ← Updated to current stable (has Dart 3.11+)
           channel: 'stable'
+          cache: true
+          cache-key: flutter-3.41.6-macos     # ← Important: version-specific cache
+
+      - name: Verify Flutter & Dart version
+        run: |
+          echo "=== Flutter Version ==="
+          flutter --version
+          echo "=== Dart Version ==="
+          dart --version
+          echo "=== Flutter doctor ==="
+          flutter doctor
 
       - name: Get Flutter dependencies
         run: flutter pub get
