@@ -1,0 +1,34 @@
+name: Build iOS (IPA)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:   # Allows manual trigger
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.16.0'
+          channel: 'stable'
+
+      - name: Install dependencies
+        run: |
+          flutter pub get
+          cd ios && pod install && cd ..
+
+      - name: Build iOS IPA
+        run: |
+          flutter build ios --release --no-codesign
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PolyU-Tour-Guide-IPA
+          path: build/ios/iphoneos/Runner.app
