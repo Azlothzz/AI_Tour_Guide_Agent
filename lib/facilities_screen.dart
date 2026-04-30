@@ -55,7 +55,6 @@ class _FacilitiesScreenState extends State<FacilitiesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // New dedicated sections
     final canteens = _allFacilities.where((l) => l.category.contains('Dining') || l.name.contains('Canteen')).toList();
     final banks = _allFacilities.where((l) => l.category == 'Bank' || l.name.contains('HSBC') || l.name.contains('Bank')).toList();
     final convenience = _allFacilities.where((l) => l.category == 'Convenience').toList();
@@ -72,7 +71,6 @@ class _FacilitiesScreenState extends State<FacilitiesScreen> {
         l.name.contains('Health') ||
         l.name.contains('Medical')).toList();
 
-    // Everything else (Auditorium, Innovation Tower, etc.)
     final others = _allFacilities.where((l) =>
     !['Dining', 'Bank', 'Convenience'].contains(l.category) &&
         !l.id.startsWith('core_') &&
@@ -93,8 +91,8 @@ class _FacilitiesScreenState extends State<FacilitiesScreen> {
             _buildSection('🏦 Banks & ATMs', banks),
             _buildSection('🛒 Convenience', convenience),
             _buildSection('📚 Study Areas', study),
-            _buildSection('🏋️ Sports Facilities', sports),           // ← NEW
-            _buildSection('🩺 Health Services', health),             // ← NEW
+            _buildSection('🏋️ Sports Facilities', sports),
+            _buildSection('🩺 Health Services', health),
             _buildSection('🏢 Other Facilities', others),
           ],
         ),

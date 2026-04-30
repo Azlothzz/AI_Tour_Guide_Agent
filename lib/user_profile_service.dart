@@ -17,7 +17,6 @@ class UserProfileService {
 
   String? get userId => _auth.currentUser?.uid;
 
-  // Auto sign-in anonymously if not signed in
   Future<void> _ensureSignedIn() async {
     if (_auth.currentUser == null) {
       await _auth.signInAnonymously();

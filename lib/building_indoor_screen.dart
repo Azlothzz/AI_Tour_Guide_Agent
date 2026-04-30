@@ -60,7 +60,6 @@ class _BuildingIndoorScreenState extends State<BuildingIndoorScreen>
       ),
       body: Column(
         children: [
-          // Floor tabs
           Container(
             color: Colors.red[700],
             child: TabBar(
@@ -71,7 +70,6 @@ class _BuildingIndoorScreenState extends State<BuildingIndoorScreen>
             ),
           ),
 
-          // Lowered image (42% of screen — perfect balance)
           SizedBox(
             height: MediaQuery.of(context).size.height * 0.42,
             child: Padding(
@@ -116,7 +114,6 @@ class _BuildingIndoorScreenState extends State<BuildingIndoorScreen>
 
           const SizedBox(height: 8),
 
-          // Facilities list (clean cards)
           Expanded(
             child: Container(
               color: Colors.grey[50],
@@ -138,7 +135,7 @@ class _BuildingIndoorScreenState extends State<BuildingIndoorScreen>
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(fac.description),
                       tileColor: isSelected
-                          ? Colors.red.withAlpha(20)  // ← fixed deprecation
+                          ? Colors.red.withAlpha(20)
                           : null,
                       onTap: () => setState(() =>
                       _selectedFacilityIndex = isSelected ? null : i),
@@ -153,7 +150,6 @@ class _BuildingIndoorScreenState extends State<BuildingIndoorScreen>
     );
   }
 
-  // ← This method was missing — now restored
   List<Widget> _buildFacilityMarkers(Floor floor, BoxConstraints constraints) {
     final fac = floor.facilities[_selectedFacilityIndex!];
     if (fac.position == null) return [];

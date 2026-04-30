@@ -9,11 +9,10 @@ const String googleApiKey = "AIzaSyD1VIYvlU4vqQdwQXezZfrohjtRg21wxfU";
 class MapService {
   final Dio _dio = Dio();
 
-  /// Now accepts optional waypoints to force better campus paths
   Future<Polyline?> getRoutePolyline(
       LatLng origin,
       LatLng destination, {
-        List<LatLng>? waypoints,   // ← NEW: pass campus shortcuts here
+        List<LatLng>? waypoints,
       }) async {
     String url = 'https://maps.googleapis.com/maps/api/directions/json?'
         'origin=${origin.latitude},${origin.longitude}'
@@ -23,7 +22,6 @@ class MapService {
         '&region=hk'
         '&key=$googleApiKey';
 
-    // Add waypoint if provided (forces the route through the campus interior)
     if (waypoints != null && waypoints.isNotEmpty) {
       final wpString = waypoints.map((wp) => '${wp.latitude},${wp.longitude}').join('|');
       url += '&waypoints=$wpString';

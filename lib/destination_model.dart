@@ -1,12 +1,11 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'dart:ui' show Offset;
 
-/// Indoor floor data
 class Facility {
   final String name;
   final String description;
   final String? icon;
-  final Offset? position;  // ← Added for polyline/pin positions (normalized 0-1 on image)
+  final Offset? position;
 
   const Facility({
     required this.name,
@@ -22,7 +21,6 @@ class Facility {
     double dy = 0.0;
 
     if (posMap != null) {
-      // Support BOTH old style (dx/dy) and new Firebase style (x/y)
       dx = double.tryParse(posMap['x']?.toString() ?? posMap['dx']?.toString() ?? '0') ?? 0.0;
       dy = double.tryParse(posMap['y']?.toString() ?? posMap['dy']?.toString() ?? '0') ?? 0.0;
     }
@@ -38,7 +36,7 @@ class Facility {
 
 class Floor {
   final String level;
-  final String imageUrl;        // ← Now uses assets/
+  final String imageUrl;
   final List<Facility> facilities;
 
   const Floor({
@@ -58,7 +56,6 @@ class Floor {
   }
 }
 
-/// Updated CampusLocation with indoor support + menuSummary for Facilities screen
 class CampusLocation {
   final String id;
   final String name;
@@ -67,7 +64,7 @@ class CampusLocation {
   final String storyContent;
   final String imageUrl;
   final List<Floor> floors;
-  final String? menuSummary;          // ← NEW: for canteens & facilities screen
+  final String? menuSummary;
   final List<String> dishImageUrls;
   final String blockLocation;
 
@@ -79,14 +76,14 @@ class CampusLocation {
     required this.storyContent,
     required this.imageUrl,
     this.floors = const [],
-    this.menuSummary,                 // ← NEW
+    this.menuSummary,
     this.dishImageUrls = const [],
     this.blockLocation = '',
   });
 
   CampusLocation copyWith({
     List<Floor>? floors,
-    String? menuSummary,              // ← NEW
+    String? menuSummary,
     List<String>? dishImageUrls,
     String? blockLocation,
   }) {
@@ -98,7 +95,7 @@ class CampusLocation {
       storyContent: storyContent,
       imageUrl: imageUrl,
       floors: floors ?? this.floors,
-      menuSummary: menuSummary ?? this.menuSummary,   // ← NEW
+      menuSummary: menuSummary ?? this.menuSummary,
       dishImageUrls: dishImageUrls ?? this.dishImageUrls,
       blockLocation: blockLocation ?? this.blockLocation,
     );
@@ -107,14 +104,12 @@ class CampusLocation {
   factory CampusLocation.fromMap(Map<String, dynamic> map) {
     print('Parsing location ID: ${map['id'] ?? map['Id'] ?? 'unknown'}');
 
-    // Support BOTH "coordinates" and "Coordinates" (Firestore Console often capitalises)
     final coordsMap = (map['coordinates'] ?? map['Coordinates']) as Map<String, dynamic>?;
 
     double lat = 0.0;
     double lng = 0.0;
 
     if (coordsMap != null) {
-      // Support both lowercase and Capital keys inside the map
       final latKey = coordsMap['latitude'] ?? coordsMap['Latitude'];
       final lngKey = coordsMap['longitude'] ?? coordsMap['Longitude'];
 
@@ -133,8 +128,8 @@ class CampusLocation {
       category: map['category'] ?? map['Category'] ?? '',
       storyContent: map['storyContent'] ?? map['StoryContent'] ?? map['storycontent'] ?? '',
       imageUrl: map['imageUrl'] ?? map['ImageUrl'] ?? '',
-      floors: [],  // Floors loaded separately
-      menuSummary: map['menuSummary'] ?? '',   // ← NEW
+      floors: [],
+      menuSummary: map['menuSummary'] ?? '',
       dishImageUrls: List<String>.from(map['dishImageUrls'] ?? []),
       blockLocation: map['blockLocation'] ?? '',
     );
@@ -165,15 +160,14 @@ class CampusLocation {
       storyContent: "The Pao Yue-kong Library spans seven levels with extensive study and collaboration spaces.",
       imageUrl: "https://www.lib.polyu.edu.hk/history-2025/slides/2020b-2.jpg",
       floors: [
-        // 6/F - Forum, Bubble, Group Rooms, Terrace, etc.
         Floor(
           level: "6/F",
-          imageUrl: "assets/library_6fn.png",  // Update to your actual asset path
+          imageUrl: "assets/library_6fn.png",
           facilities: [
             Facility(
               name: "Forum",
               description: "Video wall + terraced seating for 60+ people",
-              position: Offset(0.50, 0.60),  // Bottom-rightish in screenshot
+              position: Offset(0.50, 0.60),
             ),
             Facility(
               name: "Group Rooms",
@@ -199,7 +193,6 @@ class CampusLocation {
           ],
         ),
 
-        // 4/F - i-Space, Digital Makerspace, Quiet Study (added 2 extras: Digital Visualisation Room, Group Study)
         Floor(
           level: "4/F",
           imageUrl: "assets/library_4fn.png",
@@ -216,8 +209,6 @@ class CampusLocation {
             ),
           ],
         ),
-
-        // 3/F - Learning Labs, Quiet/Group Study, AV Carrels (added 2 extras: Online Meeting Rooms, Quiet Study)
         Floor(
           level: "3/F",
           imageUrl: "assets/library_3fn.png",
@@ -235,7 +226,6 @@ class CampusLocation {
           ],
         ),
 
-        // 1/F - 24-Hour Study Centre, Group Rooms, Seminar Rooms
         Floor(
           level: "1/F",
           imageUrl: "assets/library_1fn.png",
@@ -263,8 +253,8 @@ class CampusLocation {
             ),
             Facility(
               name: "Self-service machines",
-              description: "",  // Empty in screenshot; add details if needed (e.g., for checkouts)
-              position: Offset(0.3, 0.25),  // Approximate: Nearby printing area
+              description: "",
+              position: Offset(0.3, 0.25),
             ),
             Facility(
               name: "AV Collection & New Books",
@@ -306,7 +296,7 @@ class CampusLocation {
       coordinates: LatLng(22.304820, 114.180458),
       category: 'Events',
       storyContent: "A multi-purpose venue with a seating capacity of over 1,000. It is a landmark for cultural activities at PolyU and is known for its classic red-brick architecture and semi-circular design.",
-      imageUrl: "https://fpf.ccidahk.gov.hk/common/images/location/00813/00813f.jpg", // Note: This is for a similar theater; replace if needed with a more accurate search
+      imageUrl: "https://fpf.ccidahk.gov.hk/common/images/location/00813/00813f.jpg",
     ),
     CampusLocation(
       id: 'seven_eleven',
@@ -324,7 +314,6 @@ class CampusLocation {
       storyContent: "A hands-on learning hub for engineering students with workshops and labs.",
       imageUrl: "https://www.polyu.edu.hk/ic/ic/-/media/department/ic/setting/ic-thumbnail.jpg",
       floors: [
-        // 5/F - Fashion Maker Lab, IE Maker Lab, 3D Printing Facility, etc.
         Floor(
           level: "5/F",
           imageUrl: "assets/ic_5f.png",
@@ -332,7 +321,7 @@ class CampusLocation {
             Facility(
               name: "Fashion Maker Lab",
               description: "Workshop for fashion design and prototyping",
-              position: Offset(0.40, 0.50),  // Placeholder - adjust based on your image
+              position: Offset(0.40, 0.50),
             ),
             Facility(
               name: "Innovation Entrepreneurship Maker Lab (IE Maker Lab)",
@@ -359,7 +348,7 @@ class CampusLocation {
             Facility(
               name: "Artificial Intelligence & Robotics Lab (AIR Lab)",
               description: "Lab for AI and robotics development",
-              position: Offset(0.45, 0.55),  // Placeholder
+              position: Offset(0.45, 0.55),
             ),
             Facility(
               name: "Plastics & Food Waste Innovation Maker Lab",
@@ -369,7 +358,7 @@ class CampusLocation {
             Facility(
               name: "CNC Machining Workshop",
               description: "Area for CNC milling and turning",
-              position: Offset(0.65, 0.65),  // Extra based on facilities list
+              position: Offset(0.65, 0.65),
             ),
             Facility(
               name: "Project Bases",
@@ -379,7 +368,6 @@ class CampusLocation {
           ],
         ),
 
-        // 3/F - Assuming general workshops; add based on typical IC setup
         Floor(
           level: "3/F",
           imageUrl: "assets/ic_3f.png",
@@ -387,7 +375,7 @@ class CampusLocation {
             Facility(
               name: "Surface Engineering Lab",
               description: "Lab for surface treatments and coatings",
-              position: Offset(0.50, 0.50),  // Placeholder
+              position: Offset(0.50, 0.50),
             ),
             Facility(
               name: "Material Processing Workshop",
@@ -397,17 +385,16 @@ class CampusLocation {
             Facility(
               name: "3D Scanning Facility",
               description: "Area for 3D scanning and modeling",
-              position: Offset(0.60, 0.40),  // Extra
+              position: Offset(0.60, 0.40),
             ),
             Facility(
               name: "EDM Workshop",
               description: "Electrical Discharge Machining for hard metals",
-              position: Offset(0.30, 0.70),  // Extra
+              position: Offset(0.30, 0.70),
             ),
           ],
         ),
 
-        // 1/F - Materials Testing, Performance Structure Workshops
         Floor(
           level: "1/F",
           imageUrl: "assets/ic_1f.png",
@@ -415,7 +402,7 @@ class CampusLocation {
             Facility(
               name: "Materials Testing and Processing Workshop",
               description: "Workshop for materials testing and processing",
-              position: Offset(0.40, 0.50),  // Placeholder
+              position: Offset(0.40, 0.50),
             ),
             Facility(
               name: "Performance Structure Workshop",
@@ -435,7 +422,6 @@ class CampusLocation {
           ],
         ),
 
-        // G/F - Maker Labs, general facilities
         Floor(
           level: "G/F",
           imageUrl: "assets/ic_gf.png",
@@ -443,7 +429,7 @@ class CampusLocation {
             Facility(
               name: "007 Maker Lab",
               description: "General maker lab for projects",
-              position: Offset(0.45, 0.55),  // Placeholder
+              position: Offset(0.45, 0.55),
             ),
             Facility(
               name: "3D Printer - Bambu X1 Carbon",
@@ -463,7 +449,6 @@ class CampusLocation {
           ],
         ),
 
-        // P/F (Podium) - Assuming entrance/main areas; add general facilities
         Floor(
           level: "P/F",
           imageUrl: "assets/ic_pf.png",
@@ -471,7 +456,7 @@ class CampusLocation {
             Facility(
               name: "Main Entrance & Reception",
               description: "Entry point and information desk",
-              position: Offset(0.50, 0.80),  // Placeholder, often bottom
+              position: Offset(0.50, 0.80),
             ),
             Facility(
               name: "General Workshop Area",
@@ -481,7 +466,7 @@ class CampusLocation {
             Facility(
               name: "Pygame/Chess Development Lab",
               description: "Area for game development and simulations",
-              position: Offset(0.60, 0.60),  // Based on available libs, but fictional
+              position: Offset(0.60, 0.60),
             ),
             Facility(
               name: "Multimedia Facilities",
@@ -526,7 +511,7 @@ class CampusLocation {
       coordinates: LatLng(22.302837, 114.179484),
       category: 'Dining',
       storyContent: "The largest dining facility on campus, famous for its inexpensive Cantonese cuisine.",
-      imageUrl: "https://pbs.twimg.com/media/GgwnVIabIAAlmzF.jpg", // keep your current main photo
+      imageUrl: "https://pbs.twimg.com/media/GgwnVIabIAAlmzF.jpg",
       menuSummary: "Popular items: Cantonese BBQ Pork Rice (\$38), Lemon Tea (\$12), Fried Noodles (\$35). Open 7:30am–8pm.",
       dishImageUrls: [
         "assets/dishes/chasiu.jpg",
@@ -535,8 +520,6 @@ class CampusLocation {
       ],
       blockLocation: "U Block",
     ),
-
-    // Do the same for VS Canteen and S Canteen (copy the dishImageUrls block)
 
     CampusLocation(
       id: 'vs_canteen',

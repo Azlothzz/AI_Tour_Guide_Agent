@@ -1,7 +1,7 @@
 class Professor {
   final String name;
   final String office;
-  final String buildingId;   // must match CampusLocation.id (e.g. 'innovation_tower')
+  final String buildingId;
   final String floor;
 
   const Professor({

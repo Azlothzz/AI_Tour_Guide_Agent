@@ -1,8 +1,7 @@
-// echoes_wall_screen.dart
 import 'package:flutter/material.dart';
 import 'echoes_service.dart';
 import 'echo_model.dart';
-import 'destination_model.dart'; // for CampusLocation names
+import 'destination_model.dart';
 
 class EchoesWallScreen extends StatefulWidget {
   const EchoesWallScreen({super.key});
@@ -65,7 +64,7 @@ class _EchoesWallScreenState extends State<EchoesWallScreen> {
         itemCount: _echoes.length,
         itemBuilder: (context, index) {
           final echo = _echoes[index];
-          final building = echo.buildingId; // you can map to nice name later
+          final building = echo.buildingId;
 
           return Card(
             margin: const EdgeInsets.only(bottom: 12),

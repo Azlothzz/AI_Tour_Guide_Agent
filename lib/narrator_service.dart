@@ -9,7 +9,7 @@ import 'map_service.dart';
 import 'user_profile_service.dart';
 import '/services/location_service.dart';
 import 'professors_service.dart';
-import 'echoes_service.dart';           // ← NEW
+import 'echoes_service.dart';
 
 class NarratorService {
   final LLMService _llmService = LLMService();
@@ -19,7 +19,6 @@ class NarratorService {
   final LocationService _locationService = LocationService();
   final ProfessorsService _professorsService = ProfessorsService();
 
-  /// ==================== ECHOES FEATURE ====================
   Future<String> _getEchoesContext(String? buildingId) async {
     if (buildingId == null || buildingId == 'default') return "";
 
@@ -34,7 +33,6 @@ class NarratorService {
 
     return "\nStudent Echoes:\n$summary";
   }
-  /// ==================== END ECHOES ====================
 
   Future<String> _getStaticContext(Position currentPosition) async {
     List<CampusLocation> allLocations = [];
@@ -131,7 +129,6 @@ class NarratorService {
     return context;
   }
 
-  /// ==================== UPDATED generateNarrative (with Echoes) ====================
   Future<String> generateNarrative({
     required Position currentPosition,
     required CampusLocation? destination,
@@ -146,12 +143,10 @@ class NarratorService {
     final staticContext = await _getStaticContext(currentPosition);
     final dynamicContext = await _getDynamicContext(userPreferences);
 
-    // === ECHOES FEATURE ===
     String echoesContext = "";
     if (destination != null && destination.id != 'default') {
       echoesContext = await _getEchoesContext(destination.id);
     } else {
-      // fallback: nearest building
       final allLocs = await _locationService.getAllLocations();
       final nearby = allLocs.where((l) => Geolocator.distanceBetween(
         currentPosition.latitude,
@@ -175,7 +170,6 @@ class NarratorService {
 
     return await _llmService.generateNarrative(prompt);
   }
-  /// ==================== END UPDATED ====================
 
   Future<String> getFullContext(Position currentPosition) async {
     List<String> userPreferences = ['Academic', 'Dining'];
@@ -185,7 +179,6 @@ class NarratorService {
       debugPrint("Failed to load preferences: $e");
     }
 
-    // === NEW: Load ALL locations (not just nearby) ===
     final allLocations = await _locationService.getAllLocations();
 
     String locationsSummary = "=== ALL CAMPUS LOCATIONS (use exact ID) ===\n";
@@ -195,7 +188,7 @@ class NarratorService {
       }
     }
 
-    final staticContext = await _getStaticContext(currentPosition);   // keep nearby for proactive narration
+    final staticContext = await _getStaticContext(currentPosition);
     final dynamicContext = await _getDynamicContext(userPreferences);
     final professorContext = await _getProfessorContext();
     print('🔍 Professors sent to LLM:\n$professorContext');

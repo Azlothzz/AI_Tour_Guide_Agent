@@ -1,4 +1,3 @@
-// echoes_service.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'echo_model.dart';
 
@@ -36,13 +35,12 @@ class EchoesService {
     }
   }
 
-  /// NEW: Get ALL recent echoes across campus (for Echoes Wall)
   Future<List<CampusEcho>> getAllRecentEchoes() async {
     try {
       final snapshot = await _firestore
           .collection('echoes')
           .orderBy('timestamp', descending: true)
-          .limit(30)                    // last 30 echoes
+          .limit(30)
           .get();
 
       return snapshot.docs.map((doc) => CampusEcho.fromMap(doc.data(), doc.id)).toList();

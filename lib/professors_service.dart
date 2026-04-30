@@ -13,7 +13,7 @@ class ProfessorsService {
     } catch (e) {
       print('⚠️ Firebase professors failed → using hardcoded professors');
       print('Error: $e');
-      return Professor.polyUProfessors;   // ← keeps your safety net
+      return Professor.polyUProfessors;
     }
   }
 }

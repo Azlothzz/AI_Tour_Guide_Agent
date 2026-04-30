@@ -42,7 +42,6 @@ Future<void> main() async {
     print('✅ Signed in anonymously - User ID: ${FirebaseAuth.instance.currentUser?.uid}');
   } catch (e) {
     print('⚠️ Anonymous sign-in failed (probably not enabled yet): $e');
-    // App continues anyway
   }
 
   await Firebase.initializeApp(
@@ -59,8 +58,6 @@ Future<void> main() async {
   } catch (e) {
     print('Read error: $e');
   }
-  // Optional test: Write a small document to confirm connection
-  // You can remove this block after confirming it works
   try {
     await FirebaseFirestore.instance
         .collection('test_connection')
@@ -77,19 +74,15 @@ Future<void> main() async {
     print('Firestore connection FAILED: $e');
   }
 
-  // ==================== ECHO CLEANUP (15-day rule) ====================
   try {
     await EchoesService().deleteOldEchoes();
     print('✅ Old echoes cleaned up (15-day rule applied)');
   } catch (e) {
     print('Echo cleanup skipped: $e');
   }
-  // ==================== END CLEANUP ====================
 
-  // Load your .env file (keep this)
   await dotenv.load(fileName: ".env");
 
-  // Start the app
   runApp(const PolyUTourApp());
 }
 
@@ -132,15 +125,15 @@ class _MapScreenState extends State<MapScreen> {
   GoogleMapController? _mapController;
   String _mapStyle = '';
   String? _selectedDestinationId;
-  CampusLocation? _selectedDestination;   // ← NEW
-  List<CampusLocation> _allLocations = []; // ← NEW (fixes "locations" error)
+  CampusLocation? _selectedDestination;
+  List<CampusLocation> _allLocations = [];
   Polyline? _routePolyline;
   List<LatLng> _fullRoutePoints = [];
   Position? _currentPosition;
   bool _is3DMode = true;
-  double _userHeading = 0.0;                    // ← NEW
-  BitmapDescriptor? _userLocationIcon;          // ← NEW
-  Marker? _userLocationMarker;                  // ← NEW
+  double _userHeading = 0.0;
+  BitmapDescriptor? _userLocationIcon;
+  Marker? _userLocationMarker;
 
   String _currentNarrative = "Welcome! The AI Narrator is ready.";
   String _lastSpokenNarrative = "";
@@ -166,7 +159,7 @@ class _MapScreenState extends State<MapScreen> {
 
     _positionSubscription = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.best,      // better arrow direction
+        accuracy: LocationAccuracy.best,
         distanceFilter: 8,
       ),
     ).listen((Position position) {
@@ -178,7 +171,6 @@ class _MapScreenState extends State<MapScreen> {
       _updateUserMarker();
       _trimRouteToCurrentPosition(position);
 
-      // ← SMART THROTTLE: only narrate every 15 seconds
       if (_lastNarrationTime == null ||
           DateTime.now().difference(_lastNarrationTime!) >= const Duration(minutes: 3)) {
         _updateNarrative();
@@ -237,7 +229,6 @@ class _MapScreenState extends State<MapScreen> {
         _updateUserMarker();
       }
 
-      // ←←← FORCE TRIM ON MANUAL LOCATION CHANGE (emulator fix)
       Future.delayed(const Duration(milliseconds: 300), () {
         if (_currentPosition != null) {
           _trimRouteToCurrentPosition(_currentPosition!);
@@ -259,16 +250,15 @@ class _MapScreenState extends State<MapScreen> {
       _selectedDestinationId = location.id;
     });
 
-    // ←←← SMART WAYPOINT MAP (add more buildings anytime)
     const waypointMap = {
-      'innovation_tower': [LatLng(22.30561519683864, 114.17915828225787)],   // central plaza
-      'seven_eleven':    [LatLng(22.304616462118535, 114.17923589337497)],   // internal path near 7-Eleven
-      'library':         [LatLng(22.303410984782165, 114.17989673033321)],   // podium shortcut
-      'u_garden':        [LatLng(22.3029, 114.1795)],   // dining area path
-      'sports_hall':     [LatLng(22.3050, 114.1798)],   // sports centre shortcut
+      'innovation_tower': [LatLng(22.30561519683864, 114.17915828225787)],
+      'seven_eleven':    [LatLng(22.304616462118535, 114.17923589337497)],
+      'library':         [LatLng(22.303410984782165, 114.17989673033321)],
+      'u_garden':        [LatLng(22.3029, 114.1795)],
+      'sports_hall':     [LatLng(22.3050, 114.1798)],
       'industrial_centre':     [LatLng(22.305526530200126, 114.18062745801605)],
 
-      'core_p': [LatLng(22.303675553804542, 114.1804083808579)],   // same as above
+      'core_p': [LatLng(22.303675553804542, 114.1804083808579)],
       'core_h': [LatLng(22.303861803366726, 114.17870955577114)],
     };
 
@@ -279,7 +269,7 @@ class _MapScreenState extends State<MapScreen> {
     );
 
     if (polyline != null) {
-      _fullRoutePoints = polyline.points;           // ← SAVE FULL ROUTE (NEW)
+      _fullRoutePoints = polyline.points;
       setState(() => _routePolyline = polyline);
     }
 
@@ -363,7 +353,6 @@ class _MapScreenState extends State<MapScreen> {
                         final fullContext = await _narratorService.getFullContext(_currentPosition!);
                         String rawResponse = await _llmService.getLLMResponse(userInput, fullContext);
 
-                        // main.dart → inside _showChatDialog(), in the "Send" button onPressed
                         final offerMatch = RegExp(
                           r'\[OFFER_GUIDE:\s*([a-zA-Z0-9_]+)\]',
                           caseSensitive: false,
@@ -378,7 +367,6 @@ class _MapScreenState extends State<MapScreen> {
                         )
                             .trim();
 
-// Professor detection (kept for safety)
                         final profMatch = RegExp(
                           r"(?:Professor|Prof\.?)\s+([A-Za-z\s]+?)(?:'s office| is located| on the)",
                           caseSensitive: false,
@@ -386,7 +374,6 @@ class _MapScreenState extends State<MapScreen> {
 
                         bool isProfessor = profMatch != null;
 
-// ==================== SAFE LOCATION LOOKUP ====================
                         if (locationId != null) {
                           final String idLower = locationId.toLowerCase().trim();
 
@@ -396,7 +383,6 @@ class _MapScreenState extends State<MapScreen> {
                               idLower.contains(loc.id.toLowerCase()) ||
                               loc.name.toLowerCase() == idLower);
 
-                          // Extra safety for common names
                           if (location == null) {
                             if (idLower.contains('core h') || idLower.contains('ngai') || idLower.contains('grace')) {
                               location = _allLocations.firstWhereOrNull((l) => l.id == 'core_h');
@@ -414,7 +400,6 @@ class _MapScreenState extends State<MapScreen> {
                             _speak(cleanResponse);
                             _lastSpokenNarrative = cleanResponse;
 
-                            // ←←← ALWAYS show the guide panel for any location
                             _showGuideConfirmation(location, cleanResponse);
                           }
                         }
@@ -458,7 +443,6 @@ class _MapScreenState extends State<MapScreen> {
         _selectedDestinationId = location.id;
       });
 
-      // ←←← USE THE SAME SMART ROUTING HERE
       final polyline = await _mapService.getRoutePolyline(
         LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
         location.coordinates,
@@ -494,10 +478,8 @@ class _MapScreenState extends State<MapScreen> {
 
   void _showGuideConfirmation(CampusLocation location, String cleanResponse) {
 
-    // Auto-detect professor name from AI reply
     String displayName = location.name;
 
-    // Safe regex to catch "Prof. Pang WaiMan", "Professor Lee", etc.
     final profMatch = RegExp(
       r"(?:Professor|Prof\.?)\s+([A-Za-z\s]+?)(?:'s office| is located| on the)",
       caseSensitive: false,
@@ -613,7 +595,6 @@ class _MapScreenState extends State<MapScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Weather (kept as card)
             FutureBuilder<Map<String, dynamic>>(
               future: WeatherService().getCurrentWeather(),
               builder: (context, snapshot) {
@@ -634,7 +615,6 @@ class _MapScreenState extends State<MapScreen> {
 
             const SizedBox(height: 12),
 
-            // === CROWD LEVELS BUTTON ===
             Card(
               elevation: 3,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -644,15 +624,14 @@ class _MapScreenState extends State<MapScreen> {
                 subtitle: const Text('See how busy each place is'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
-                  Navigator.pop(context);           // close current sheet
-                  _showCrowdLevelsSheet();          // open dedicated crowd sheet
+                  Navigator.pop(context);
+                  _showCrowdLevelsSheet();
                 },
               ),
             ),
 
             const SizedBox(height: 12),
 
-            // === CAMPUS SHUTTLE BUS BUTTON ===
             Card(
               elevation: 3,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -670,7 +649,6 @@ class _MapScreenState extends State<MapScreen> {
 
             const SizedBox(height: 12),
 
-            // Echoes Wall + Profile
             Row(
               children: [
                 Expanded(
@@ -706,8 +684,6 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-// Helper for crowd rows
-  // New: Dedicated Crowd Levels Screen
   void _showCrowdLevelsSheet() {
     showModalBottomSheet(
       context: context,
@@ -738,7 +714,6 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-// New: Dedicated Shuttle Times Screen
   void _showShuttleTimesSheet() {
     showModalBottomSheet(
       context: context,
@@ -781,7 +756,6 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  // Helper for crowd rows (used in the dedicated crowd sheet)
   Widget _buildCrowdRow(String place, String level) {
     Color color = Colors.green;
     if (level == 'Medium') color = Colors.orange;
@@ -811,7 +785,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Future<CampusLocation?> _getCurrentEchoTarget() async {
     if (_selectedDestination != null) {
-      return _selectedDestination;           // use selected destination first
+      return _selectedDestination;
     }
 
     if (_currentPosition == null) return null;
@@ -828,14 +802,13 @@ class _MapScreenState extends State<MapScreen> {
         loc.coordinates.latitude,
         loc.coordinates.longitude,
       );
-      if (dist < minDistance && dist < 80) {   // within ~80m
+      if (dist < minDistance && dist < 80) {
         minDistance = dist;
         nearest = loc;
       }
     }
     return nearest;
   }
-  // ==================== END ====================
 
   Set<Marker> _buildDestinationMarker() {
 
@@ -877,7 +850,6 @@ class _MapScreenState extends State<MapScreen> {
       }
     }
 
-    // Keep only the path ahead of you
     final remainingPoints = _fullRoutePoints.sublist(closestIndex);
 
     setState(() {
@@ -887,7 +859,7 @@ class _MapScreenState extends State<MapScreen> {
         color: Colors.blue,
         width: 6,
       );
-      _fullRoutePoints = remainingPoints;   // update saved route
+      _fullRoutePoints = remainingPoints;
     });
   }
 
@@ -917,7 +889,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Future<BitmapDescriptor> _createCircleMarker(CampusLocation loc) async {
     try {
-      // 1. Download the real building photo
+
       final response = await Dio().get(
         loc.imageUrl,
         options: Options(responseType: ResponseType.bytes),
@@ -928,16 +900,13 @@ class _MapScreenState extends State<MapScreen> {
       final frame = await codec.getNextFrame();
       final photo = frame.image;
 
-      // 2. Create canvas for the marker
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       const size = 120.0;
 
-      // White outer ring
       final outerPaint = Paint()..color = Colors.white;
       canvas.drawCircle(const Offset(60, 60), 58, outerPaint);
 
-      // Colored border ring
       final color = _getMarkerColor(loc.category);
       final borderPaint = Paint()
         ..color = color
@@ -945,7 +914,6 @@ class _MapScreenState extends State<MapScreen> {
         ..strokeWidth = 8;
       canvas.drawCircle(const Offset(60, 60), 54, borderPaint);
 
-      // Clip photo into perfect circle
       final clipPath = Path()..addOval(Rect.fromCircle(center: const Offset(60, 60), radius: 46));
       canvas.save();
       canvas.clipPath(clipPath);
@@ -963,7 +931,7 @@ class _MapScreenState extends State<MapScreen> {
       return BitmapDescriptor.fromBytes(bytes);
     } catch (e) {
       debugPrint('Failed to load image for ${loc.name}: $e');
-      return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed); // fallback
+      return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed);
     }
   }
 
@@ -975,8 +943,8 @@ class _MapScreenState extends State<MapScreen> {
       position: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
       icon: _userLocationIcon!,
       rotation: _userHeading,
-      anchor: const Offset(0.5, 0.5),   // center of the arrow
-      zIndex: 200,                      // always on top
+      anchor: const Offset(0.5, 0.5),
+      zIndex: 200,
     );
 
     if (mounted) setState(() {});
@@ -992,18 +960,17 @@ class _MapScreenState extends State<MapScreen> {
     final canvas = Canvas(recorder);
     const double size = 80.0;
 
-    // Red navigation arrow (matches your app theme)
     final paint = Paint()
-      ..color = Colors.red.withOpacity(0.95)   // ← CHANGED TO RED
+      ..color = Colors.red.withOpacity(0.95)
       ..style = PaintingStyle.fill;
 
     final path = Path()
-      ..moveTo(size / 2, 8)           // tip
+      ..moveTo(size / 2, 8)
       ..lineTo(18, 62)
       ..lineTo(size - 18, 62)
       ..close();
 
-    // Small base rectangle
+
     canvas.drawRect(Rect.fromLTWH(28, 55, size - 56, 12), paint);
     canvas.drawPath(path, paint);
 
@@ -1035,11 +1002,11 @@ class _MapScreenState extends State<MapScreen> {
             letterSpacing: 0.5,
           ),
         ),
-        titleSpacing: 12,                    // ← pulls title closer to left
+        titleSpacing: 12,
         centerTitle: false,
         toolbarHeight: 56,
         actions: [
-          // ← NEW: Vision camera moved here (top-right)
+
           IconButton(
             icon: const Icon(Icons.camera_alt, color: Colors.white, size: 28),
             tooltip: 'AI Vision Scan (GPT-4o)',
@@ -1068,7 +1035,6 @@ class _MapScreenState extends State<MapScreen> {
             },
           ),
 
-          // Original settings button
           IconButton(
             icon: const Icon(Icons.settings),
             tooltip: 'Settings',
@@ -1157,7 +1123,7 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ),
                 Positioned(
-                  bottom: 110,                    // ← raised from 80 to 160 (big breathing room)
+                  bottom: 110,
                   left: 16,
                   right: 16,
                   child: Container(
@@ -1209,7 +1175,6 @@ class _MapScreenState extends State<MapScreen> {
       ),
       floatingActionButton: Stack(
         children: [
-          // Ask the Guide (center bottom)
           Positioned(
             bottom: 28,
             left: 0,
@@ -1226,14 +1191,12 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
 
-          // Right column - now symmetric with Hamburger on top
           Positioned(
-            bottom: 160,           // adjusted slightly for better spacing
+            bottom: 160,
             right: 16,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                // NEW: Hamburger Menu (top of column)
                 FloatingActionButton.small(
                   heroTag: "hamburger",
                   onPressed: _showMoreFeaturesSheet,
@@ -1245,7 +1208,6 @@ class _MapScreenState extends State<MapScreen> {
 
                 const SizedBox(height: 16),
 
-                // My Location
                 FloatingActionButton.small(
                   heroTag: "location",
                   onPressed: _goToCurrentLocation,
@@ -1257,8 +1219,6 @@ class _MapScreenState extends State<MapScreen> {
 
                 const SizedBox(height: 16),
 
-                // 3D / 2D Toggle
-                // NEW FACILITIES BUTTON
                 FloatingActionButton.small(
                   heroTag: "facilities",
                   onPressed: () {

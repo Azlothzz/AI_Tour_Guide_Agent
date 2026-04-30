@@ -74,7 +74,6 @@ class LandmarkDetailBottomSheet extends StatelessWidget {
                 style: const TextStyle(fontSize: 16, height: 1.5),
               ),
 
-              // ← NEW MENU SUMMARY SECTION (exactly as you requested)
               if (location.menuSummary != null && location.menuSummary!.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 const Text('📋 Today\'s Popular Items', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -111,7 +110,6 @@ class LandmarkDetailBottomSheet extends StatelessWidget {
                 ],
               ),
 
-              // Indoor Guide Button (only if floors exist)
               if (hasIndoor)
                 const SizedBox(height: 16),
               if (hasIndoor)

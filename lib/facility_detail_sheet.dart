@@ -48,7 +48,6 @@ class FacilityDetailSheet extends StatelessWidget {
               const SizedBox(height: 12),
               Text(location.storyContent, style: const TextStyle(fontSize: 16, height: 1.5)),
 
-              // ==================== LOCATION SECTION (now shows Block name) ====================
               const SizedBox(height: 20),
               const Text('📍 Location on Campus', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
@@ -66,9 +65,7 @@ class FacilityDetailSheet extends StatelessWidget {
                   ),
                 ],
               ),
-              // =================================================================================
 
-              // Popular Dishes
               if (location.dishImageUrls.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 const Text("Popular Dishes", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),

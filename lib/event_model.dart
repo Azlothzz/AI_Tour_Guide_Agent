@@ -15,7 +15,7 @@ class CampusEvent {
     return CampusEvent(
       title: map['title'] ?? '',
       locationName: map['locationName'] ?? '',
-      time: map['time'] ?? '',  // Or convert Timestamp if needed: (map['startTime'] as Timestamp?)?.toDate().toString() ?? ''
+      time: map['time'] ?? '',
       description: map['description'] ?? '',
     );
   }

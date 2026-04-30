@@ -1,4 +1,4 @@
-// settings_screen.dart
+
 import 'package:flutter/material.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -13,7 +13,6 @@ class SettingsScreen extends StatelessWidget {
       ),
       body: ListView(
         children: [
-          // ───── USER GUIDE (first & most important) ─────
           ListTile(
             leading: const Icon(Icons.book_outlined, color: Colors.red, size: 28),
             title: const Text('User Guide', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -23,7 +22,6 @@ class SettingsScreen extends StatelessWidget {
 
           const Divider(height: 1),
 
-          // About
           ListTile(
             leading: const Icon(Icons.info_outline, color: Colors.red),
             title: const Text('About the App'),
@@ -31,14 +29,12 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => _showAbout(context),
           ),
 
-          // Version
           ListTile(
             leading: const Icon(Icons.code, color: Colors.red),
             title: const Text('App Version'),
             subtitle: const Text('1.0.0 (Build 1)'),
           ),
 
-          // Report Issue
           ListTile(
             leading: const Icon(Icons.bug_report_outlined, color: Colors.red),
             title: const Text('Report an Issue'),
@@ -50,7 +46,6 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
 
-          // Privacy (placeholder)
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined, color: Colors.red),
             title: const Text('Privacy & Data'),
@@ -64,15 +59,11 @@ class SettingsScreen extends StatelessWidget {
 
           const Divider(),
 
-          // Optional future items you can add anytime
-          // ListTile(leading: Icon(Icons.delete), title: Text('Clear Cache'), ...),
-          // ListTile(leading: Icon(Icons.logout), title: Text('Sign Out'), ...),
         ],
       ),
     );
   }
 
-  // ───── CLEAN USER GUIDE (all features explained) ─────
   void _showUserGuide(BuildContext context) {
     showDialog(
       context: context,

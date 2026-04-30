@@ -52,7 +52,7 @@ class LLMService {
       final modelId = dotenv.env['AZURE_MODEL'] ?? 'gpt4o';
       final response = await _client.createChatCompletion(
         request: oai.CreateChatCompletionRequest(
-          model: oai.ChatCompletionModel.modelId(modelId),  // Required - use same as deployment
+          model: oai.ChatCompletionModel.modelId(modelId),
           messages: [
             oai.ChatCompletionMessage.system(
               content: """
@@ -143,8 +143,6 @@ $fullContext
     }
   }
 
-  /// NEW: GPT-4o Vision analysis (Azure-compatible, fixed for your openai_dart version)
-  /// GPT-4o Vision analysis (Azure + openai_dart 0.5.0 compatible)
   Future<String> analyzeLandmarkWithVision(String base64Image) async {
     if (useMock) {
       return "You are standing right in front of the Library! Perfect spot for quiet study or grabbing a book.";

@@ -98,7 +98,6 @@ class LandmarkDetailScreen extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
-                // NEW: Indoor Guide Button
                 if (hasIndoor)
                   SizedBox(
                     width: double.infinity,
@@ -130,7 +129,6 @@ class LandmarkDetailScreen extends StatelessWidget {
   }
 }
 
-// Simple reusable bottom sheet for indoor guide
 class IndoorGuideBottomSheet extends StatefulWidget {
   final CampusLocation location;
   const IndoorGuideBottomSheet({super.key, required this.location});
@@ -162,7 +160,6 @@ class _IndoorGuideBottomSheetState extends State<IndoorGuideBottomSheet> {
           ),
           const SizedBox(height: 8),
 
-          // Floor tabs
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -184,7 +181,6 @@ class _IndoorGuideBottomSheetState extends State<IndoorGuideBottomSheet> {
 
           const SizedBox(height: 12),
 
-          // Floor plan image
           Expanded(
             child: Image.network(
               currentFloor.imageUrl,
@@ -193,7 +189,6 @@ class _IndoorGuideBottomSheetState extends State<IndoorGuideBottomSheet> {
             ),
           ),
 
-          // Facilities list
           Expanded(
             child: ListView.builder(
               itemCount: currentFloor.facilities.length,

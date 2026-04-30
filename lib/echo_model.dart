@@ -4,9 +4,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class CampusEcho {
   final String id;
   final String buildingId;
-  final String rawText;           // transcribed voice text
+  final String rawText;
   final DateTime timestamp;
-  final String? llmSummary;       // optional – we’ll fill this later
+  final String? llmSummary;
 
   const CampusEcho({
     required this.id,

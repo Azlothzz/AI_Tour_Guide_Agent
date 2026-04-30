@@ -9,13 +9,12 @@ class EventsService {
     try {
       final now = Timestamp.now();
       final querySnapshot = await _firestore.collection('events')
-          .where('startTime', isGreaterThanOrEqualTo: now)  // Filter upcoming
+          .where('startTime', isGreaterThanOrEqualTo: now)
           .orderBy('startTime')
           .get();
       return querySnapshot.docs.map((doc) => CampusEvent.fromMap(doc.data())).toList();
     } catch (e) {
       print('Error fetching events: $e');
-      // Fallback to hardcoded logic
       final now = DateTime.now();
       if (now.weekday == DateTime.monday) {
         return [

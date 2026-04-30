@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:convert';
-import 'llm_service.dart';   // your existing service
+import 'llm_service.dart';
 
 class VisionService {
   final ImagePicker _picker = ImagePicker();
@@ -18,18 +18,15 @@ class VisionService {
     );
     if (photo == null) return null;
 
-    // Convert to base64
     final bytes = await photo.readAsBytes();
     final base64Image = base64Encode(bytes);
 
-    // Show loading feedback
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Analyzing with GPT-4o Vision...')),
     );
 
     final narration = await _llm.analyzeLandmarkWithVision(base64Image);
 
-    // Show + speak
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(narration), duration: const Duration(seconds: 6)),
     );

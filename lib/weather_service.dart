@@ -1,11 +1,11 @@
-// weather_service.dart
+
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
 class WeatherService {
   static const String _url =
       'https://api.open-meteo.com/v1/forecast?'
-      'latitude=22.3049&longitude=114.1795'  // PolyU exact coords
+      'latitude=22.3049&longitude=114.1795'
       '&current=temperature_2m,apparent_temperature,weather_code'
       '&timezone=Asia/Hong_Kong';
 
@@ -30,7 +30,6 @@ class WeatherService {
       print('Weather fetch failed: $e');
     }
 
-    // Fallback
     return {
       'temperature': 27,
       'feelsLike': 29,

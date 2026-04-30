@@ -1,11 +1,9 @@
-// language_service.dart
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LanguageService {
   static const String _key = 'app_language';
   static const String defaultLang = 'en';
 
-  // Internal codes
   static const String english = 'en';
   static const String cantonese = 'zh_HK';
   static const String mandarin = 'zh_CN';
